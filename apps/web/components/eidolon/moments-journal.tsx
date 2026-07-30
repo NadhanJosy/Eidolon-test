@@ -59,8 +59,8 @@ export function MomentsJournal({
       />
 
       {writing ? (
-        <form className="glass-surface mt-8 rounded-[1.75rem] p-5 reveal-up sm:p-7" onSubmit={onAdd}>
-          <div className="flex items-start justify-between gap-4"><div><h2 className="font-eidolon-display text-2xl">Leave a note for the two of you</h2><p className="mt-2 text-sm text-[#877e75]">Your reflection becomes part of your shared history, in the words you choose.</p></div><IconButton icon="close" label="Close reflection form" onClick={() => setWriting(false)} /></div>
+        <form className="glass-surface mt-8 rounded-[var(--radius-lg)] p-5 reveal-up sm:p-7" onSubmit={onAdd}>
+          <div className="flex items-start justify-between gap-4"><div><h2 className="font-eidolon-display text-2xl">Leave a note for the two of you</h2><p className="mt-2 text-sm text-[var(--color-text-muted)]">Your reflection becomes part of your shared history, in the words you choose.</p></div><IconButton icon="close" label="Close reflection form" onClick={() => setWriting(false)} /></div>
           <div className="mt-6 grid gap-4 sm:grid-cols-[0.7fr_1.3fr]">
             <input aria-label="Reflection title" className={fieldClass} maxLength={200} onChange={(event) => setTitle(event.target.value)} placeholder="A name for this moment" value={title} />
             <textarea aria-label="Reflection" className={`${fieldClass} min-h-28 resize-none`} maxLength={2000} onChange={(event) => setSummary(event.target.value)} placeholder="What happened, what it meant, or what you want to return to…" value={summary} />
@@ -73,7 +73,7 @@ export function MomentsJournal({
         <EmptyExperience action={<QuietButton onClick={() => setWriting(true)}>Write the first reflection</QuietButton>} icon="book" title="The first page is still unwritten"><p>Meaningful exchanges will gather here as quiet chapters. You can also add a reflection in your own words.</p></EmptyExperience>
       ) : (
         <div className="mt-12">
-          <div className="mb-10 flex flex-wrap items-center gap-4 text-xs text-[#766f68]"><span className="flex items-center gap-2"><Icon className="h-4 w-4 text-[#9f7965]" name="book" /> Your story with {characterName}</span><span className="h-px flex-1 bg-white/[0.07]" />{years.map((year) => <span key={year}>{year}</span>)}</div>
+          <div className="mb-10 flex flex-wrap items-center gap-4 text-xs text-[var(--color-text-faint)]"><span className="flex items-center gap-2"><Icon className="h-4 w-4 text-[var(--color-accent)]" name="book" /> Your story with {characterName}</span><span className="h-px flex-1 bg-[color:var(--color-surface-hover)]" />{years.map((year) => <span key={year}>{year}</span>)}</div>
           <div className="space-y-16">
             {ordered.map((journal, index) => <MomentEntry
               characterName={characterName}
@@ -105,26 +105,26 @@ function MomentEntry({ journal, characterName, prominent, editing, editTitle, ed
   const unresolved = journal.unresolved_threads_json.filter(Boolean).slice(0, 3);
   return (
     <article className={`relative grid gap-5 sm:grid-cols-[8rem_minmax(0,1fr)] sm:gap-9 ${prominent ? "reveal-up" : ""}`}>
-      <div className="sm:text-right"><p className="font-eidolon-display text-2xl text-[#c9bcb0]">{dayNumber(journal.created_at)}</p><p className="mt-1 text-[0.67rem] uppercase tracking-[0.14em] text-[#766e67]">{monthYear(journal.created_at)}</p><span className="mt-4 hidden h-px bg-gradient-to-l from-[#b98265]/30 to-transparent sm:block" /></div>
-      <div className={`relative rounded-[1.75rem] border p-6 sm:p-8 ${prominent ? "border-[#b98265]/18 bg-[radial-gradient(circle_at_90%_0%,rgba(169,105,75,0.1),transparent_40%),rgba(255,255,255,0.025)]" : "border-white/[0.08] bg-white/[0.02]"}`}>
+      <div className="sm:text-right"><p className="font-eidolon-display text-2xl text-[var(--color-text-soft)]">{dayNumber(journal.created_at)}</p><p className="mt-1 text-[0.67rem] uppercase tracking-[0.14em] text-[var(--color-text-faint)]">{monthYear(journal.created_at)}</p><span className="mt-4 hidden h-px bg-[color:var(--color-border)] sm:block" /></div>
+      <div className={`relative border-y p-6 sm:p-8 ${prominent ? "border-[var(--color-accent)]/25 bg-[var(--color-surface-quiet)]" : "border-[color:var(--color-border)] bg-[color:var(--color-surface-quiet)]"}`}>
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 flex-1">
-            <p className="text-[0.65rem] uppercase tracking-[0.17em] text-[#9b7967]">{manual ? "Your reflection" : humanMomentType(journalResonance(journal))}</p>
-            {editing ? <input aria-label="Reflection title" className={`${fieldClass} mt-3`} maxLength={200} onChange={(event) => setEditTitle(event.target.value)} value={editTitle} /> : <h2 className="mt-3 font-eidolon-display text-3xl leading-tight text-[#e0d5ca] sm:text-4xl">{journal.title}</h2>}
+            <p className="text-[0.65rem] uppercase tracking-[0.17em] text-[var(--color-accent)]">{manual ? "Your reflection" : humanMomentType(journalResonance(journal))}</p>
+            {editing ? <input aria-label="Reflection title" className={`${fieldClass} mt-3`} maxLength={200} onChange={(event) => setEditTitle(event.target.value)} value={editTitle} /> : <h2 className="mt-3 font-eidolon-display text-3xl leading-tight text-[var(--color-text)] sm:text-4xl">{journal.title}</h2>}
           </div>
-          {prominent ? <span className="flex shrink-0 items-center gap-2 rounded-full border border-[#b98265]/15 bg-[#b98265]/[0.06] px-3 py-1.5 text-[0.65rem] text-[#a98775]"><Icon className="h-3 w-3" name="sparkles" /> Most recent</span> : null}
+          {prominent ? <span className="flex shrink-0 items-center gap-2 rounded-full border border-[var(--color-accent)]/15 bg-[var(--color-accent)]/[0.06] px-3 py-1.5 text-[0.65rem] text-[var(--color-accent-soft)]"><Icon className="h-3 w-3" name="sparkles" /> Most recent</span> : null}
         </div>
-        {editing ? <textarea aria-label="Reflection summary" className={`${fieldClass} mt-5 min-h-36 resize-none`} maxLength={2000} onChange={(event) => setEditSummary(event.target.value)} value={editSummary} /> : <p className="mt-6 whitespace-pre-wrap text-sm leading-7 text-[#a69c92] sm:text-[0.95rem]">{humanJournalSummary(journal.summary, characterName)}</p>}
+        {editing ? <textarea aria-label="Reflection summary" className={`${fieldClass} mt-5 min-h-36 resize-none`} maxLength={2000} onChange={(event) => setEditSummary(event.target.value)} value={editSummary} /> : <p className="mt-6 whitespace-pre-wrap text-sm leading-7 text-[var(--color-text-muted)] sm:text-[0.95rem]">{humanJournalSummary(journal.summary, characterName)}</p>}
 
-        {redacted ? <p className="mt-5 flex items-start gap-2 text-xs leading-5 text-[#7e746d]"><Icon className="mt-0.5 h-3.5 w-3.5 shrink-0" name="lock" /> Intimate details were intentionally left private; only the emotional shape of the moment remains.</p> : null}
+        {redacted ? <p className="mt-5 flex items-start gap-2 text-xs leading-5 text-[var(--color-text-faint)]"><Icon className="mt-0.5 h-3.5 w-3.5 shrink-0" name="lock" /> Intimate details were intentionally left private; only the emotional shape of the moment remains.</p> : null}
 
         {!editing && (callbacks.length > 0 || unresolved.length > 0 || journal.emotional_tags_json.length > 0) ? (
-          <details className="group mt-7 border-t border-white/[0.07] pt-5">
-            <summary className="flex cursor-pointer list-none items-center justify-between text-xs text-[#8b8178]">What this moment still carries <Icon className="h-4 w-4 transition group-open:rotate-180" name="chevron-down" /></summary>
+          <details className="group mt-7 border-t border-[color:var(--color-border)] pt-5">
+            <summary className="flex cursor-pointer list-none items-center justify-between text-xs text-[var(--color-text-muted)]">What this moment still carries <Icon className="h-4 w-4 transition group-open:rotate-180" name="chevron-down" /></summary>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               {callbacks.length > 0 ? <MomentContext icon="sparkles" label="Worth calling back to" items={callbacks} /> : null}
               {unresolved.length > 0 ? <MomentContext icon="moon" label="Still unfolding" items={unresolved} /> : null}
-              {journal.emotional_tags_json.length > 0 ? <div className="sm:col-span-2 flex flex-wrap gap-2">{journal.emotional_tags_json.slice(0, 6).map((tag) => <span className="rounded-full border border-white/[0.08] px-3 py-1 text-[0.66rem] text-[#817970]" key={tag}>{humanTag(tag)}</span>)}</div> : null}
+              {journal.emotional_tags_json.length > 0 ? <div className="sm:col-span-2 flex flex-wrap gap-2">{journal.emotional_tags_json.slice(0, 6).map((tag) => <span className="rounded-full border border-[color:var(--color-border)] px-3 py-1 text-[0.66rem] text-[var(--color-text-muted)]" key={tag}>{humanTag(tag)}</span>)}</div> : null}
             </div>
           </details>
         ) : null}
@@ -136,7 +136,7 @@ function MomentEntry({ journal, characterName, prominent, editing, editTitle, ed
 }
 
 function MomentContext({ icon, label, items }: { icon: "moon" | "sparkles"; label: string; items: string[] }) {
-  return <div className="rounded-2xl bg-black/20 p-4"><p className="flex items-center gap-2 text-[0.65rem] uppercase tracking-[0.14em] text-[#86786e]"><Icon className="h-3.5 w-3.5 text-[#a57b65]" name={icon} />{label}</p><ul className="mt-3 space-y-2 text-xs leading-5 text-[#8d847b]">{items.map((item) => <li key={item}>{item}</li>)}</ul></div>;
+  return <div className="rounded-[var(--radius-md)] bg-[color:var(--color-surface-sunken)] p-4"><p className="flex items-center gap-2 text-[0.65rem] uppercase tracking-[0.14em] text-[var(--color-text-muted)]"><Icon className="h-3.5 w-3.5 text-[var(--color-accent)]" name={icon} />{label}</p><ul className="mt-3 space-y-2 text-xs leading-5 text-[var(--color-text-muted)]">{items.map((item) => <li key={item}>{item}</li>)}</ul></div>;
 }
 
 function dayNumber(value: string): string { return new Intl.DateTimeFormat(undefined, { day: "2-digit" }).format(new Date(value)); }

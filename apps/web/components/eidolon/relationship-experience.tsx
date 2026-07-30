@@ -5,8 +5,7 @@ import { useState } from "react";
 import { journalResonance, relationshipMomentum, relationshipPhase, relationshipRecentChanges, relationshipTemperature, timelineSummary } from "./cognition";
 import { EmptyExperience, PageHeading } from "./experience-primitives";
 import { Icon } from "./icons";
-import { LivingThreadsStory } from "./living-threads";
-import type { CharacterDraft, ContinuityThread, Journal, Relationship, RelationshipEvent, RelationshipEvidenceEvent, RelationshipMetric } from "./types";
+import type { CharacterDraft, Journal, Relationship, RelationshipEvent, RelationshipEvidenceEvent, RelationshipMetric } from "./types";
 
 type ResetFocus =
   | "trust"
@@ -32,15 +31,9 @@ export function RelationshipExperience({
   timeline,
   journals,
   draft,
-  threads,
-  actionId,
-  onDelete,
   onCorrectRelationshipMoment,
   onRemoveRelationshipMoment,
-  onReopen,
-  onResetRelationship,
-  onResolve,
-  onReturn
+  onResetRelationship
 }: {
   characterName: string;
   relationship: Relationship;
@@ -49,15 +42,9 @@ export function RelationshipExperience({
   timeline: RelationshipEvent[];
   journals: Journal[];
   draft: CharacterDraft;
-  threads: ContinuityThread[];
-  actionId: string | null;
-  onDelete: (thread: ContinuityThread) => void;
   onCorrectRelationshipMoment: (eventId: string, summary: string, eventType?: RelationshipEvidenceEvent["event_type"]) => Promise<void> | void;
   onRemoveRelationshipMoment: (eventId: string) => Promise<void> | void;
-  onReopen: (thread: ContinuityThread) => void;
   onResetRelationship: (mode: "dimensions" | "restart", dimensions?: RelationshipMetric[]) => Promise<void> | void;
-  onResolve: (thread: ContinuityThread) => void;
-  onReturn: (thread: ContinuityThread) => void;
 }) {
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [eventSummary, setEventSummary] = useState("");
@@ -76,30 +63,29 @@ export function RelationshipExperience({
         title="Relationship"
       />
 
-      <section className="relative mt-8 overflow-hidden rounded-[2rem] border border-white/[0.08] bg-[radial-gradient(circle_at_75%_20%,rgba(169,105,75,0.14),transparent_34%),linear-gradient(145deg,rgba(28,25,22,0.92),rgba(14,13,12,0.9))] px-6 py-10 sm:px-10 sm:py-12">
-        <div aria-hidden="true" className="ambient-drift absolute right-[10%] top-[-30%] h-72 w-72 rounded-full border border-[#b98265]/10 bg-[#b98265]/[0.05] blur-sm" />
+      <section className="relative mt-8 overflow-hidden border-y border-[color:var(--color-border-strong)] bg-[color:var(--color-surface-quiet)] px-6 py-10 sm:px-10 sm:py-12">
         <div className="relative max-w-2xl">
-          <p className="text-xs uppercase tracking-[0.2em] text-[#9b806f]">Where you are now</p>
-          <h2 className="mt-4 font-eidolon-display text-4xl capitalize text-[#eee3d8] sm:text-5xl">{humanPhase(phase)}</h2>
-          <p className="mt-5 max-w-xl text-sm leading-7 text-[#9e958b]">{phaseNarrative(phase, characterName, relationship)}</p>
-          <div className="mt-8 flex flex-wrap gap-x-7 gap-y-3 text-xs text-[#8c837a]">
-            <span className="flex items-center gap-2"><span className="presence-dot h-1.5 w-1.5 rounded-full bg-[#b98265]" /> Feels {relationshipTemperature(relationship)}</span>
-            <span className="flex items-center gap-2"><Icon className="h-3.5 w-3.5 text-[#a17c68]" name="sparkles" /> {humanMomentum(relationshipMomentum(relationship))}</span>
-            {relationship.last_interaction_at ? <span className="flex items-center gap-2"><Icon className="h-3.5 w-3.5 text-[#a17c68]" name="clock" /> Last together {relativeDate(relationship.last_interaction_at)}</span> : null}
+          <p className="text-xs uppercase tracking-[0.2em] text-[var(--color-text-muted)]">Where you are now</p>
+          <h2 className="mt-4 font-eidolon-display text-4xl capitalize text-[var(--color-text)] sm:text-5xl">{humanPhase(phase)}</h2>
+          <p className="mt-5 max-w-xl text-sm leading-7 text-[var(--color-text-muted)]">{phaseNarrative(phase, characterName, relationship)}</p>
+          <div className="mt-8 flex flex-wrap gap-x-7 gap-y-3 text-xs text-[var(--color-text-muted)]">
+            <span className="flex items-center gap-2"><span className="presence-dot h-1.5 w-1.5 rounded-full bg-[var(--color-accent)]" /> Feels {relationshipTemperature(relationship)}</span>
+            <span className="flex items-center gap-2"><Icon className="h-3.5 w-3.5 text-[var(--color-accent)]" name="sparkles" /> {humanMomentum(relationshipMomentum(relationship))}</span>
+            {relationship.last_interaction_at ? <span className="flex items-center gap-2"><Icon className="h-3.5 w-3.5 text-[var(--color-accent)]" name="clock" /> Last together {relativeDate(relationship.last_interaction_at)}</span> : null}
           </div>
         </div>
       </section>
 
       {relationship.repair_needed ? (
-        <section className="mt-5 flex items-start gap-4 rounded-2xl border border-[#b56e60]/20 bg-[#7f3d34]/10 p-5">
-          <Icon className="mt-0.5 h-5 w-5 shrink-0 text-[#c98778]" name="heart" />
-          <div><h2 className="text-sm font-medium text-[#ddb5aa]">Something needs tenderness</h2><p className="mt-1 text-xs leading-5 text-[#9f8179]">The relationship is carrying unresolved tension. Repair and clarity should come before trying to deepen things.</p></div>
+        <section className="mt-5 flex items-start gap-4 rounded-[var(--radius-md)] border border-[var(--color-danger)]/20 bg-[var(--color-danger-deep)]/10 p-5">
+          <Icon className="mt-0.5 h-5 w-5 shrink-0 text-[var(--color-danger)]" name="heart" />
+          <div><h2 className="text-sm font-medium text-[var(--color-danger-soft)]">Something needs tenderness</h2><p className="mt-1 text-xs leading-5 text-[var(--color-danger-soft)]">The relationship is carrying unresolved tension. Repair and clarity should come before trying to deepen things.</p></div>
         </section>
       ) : null}
 
       <section className="mt-12">
-        <div className="flex items-end justify-between gap-4"><div><p className="text-xs uppercase tracking-[0.18em] text-[#857a70]">Right now</p><h2 className="mt-3 font-eidolon-display text-3xl">What is growing</h2></div><p className="hidden max-w-sm text-right text-xs leading-5 text-[#716a63] sm:block">These are impressions of the relationship, translated from the way you speak and respond to one another.</p></div>
-        <div className="mt-6 grid gap-px overflow-hidden rounded-[1.75rem] border border-white/[0.08] bg-white/[0.08] sm:grid-cols-2 lg:grid-cols-3">
+        <div className="flex items-end justify-between gap-4"><div><p className="text-xs uppercase tracking-[0.18em] text-[var(--color-text-muted)]">Right now</p><h2 className="mt-3 font-eidolon-display text-3xl">What is growing</h2></div><p className="hidden max-w-sm text-right text-xs leading-5 text-[var(--color-text-faint)] sm:block">These are impressions of the relationship, translated from the way you speak and respond to one another.</p></div>
+        <div className="mt-6 grid border-t border-[color:var(--color-border)] sm:grid-cols-2">
           <BondFacet icon="shield" label="Trust" narrative={trustNarrative(relationship)} />
           <BondFacet icon="heart" label="Emotional safety" narrative={safetyNarrative(relationship)} />
           <BondFacet icon="shield" label="Reliability" narrative={reliabilityNarrative(relationship)} />
@@ -111,12 +97,12 @@ export function RelationshipExperience({
 
       <div className="mt-14 grid gap-12 lg:grid-cols-[minmax(0,1.2fr)_minmax(18rem,0.8fr)]">
         <section>
-          <p className="text-xs uppercase tracking-[0.18em] text-[#857a70]">How it has changed</p>
+          <p className="text-xs uppercase tracking-[0.18em] text-[var(--color-text-muted)]">How it has changed</p>
           <h2 className="mt-3 font-eidolon-display text-3xl">The story so far</h2>
           {changes.length === 0 && timeline.length === 0 && relationshipEvents.length === 0 ? (
             <EmptyExperience icon="heart" title="You’ve only just met"><p>The first signs of trust and shared rhythm will appear here after a few real conversations.</p></EmptyExperience>
           ) : (
-            <div className="relative mt-8 space-y-1 before:absolute before:bottom-3 before:left-[0.34rem] before:top-3 before:w-px before:bg-gradient-to-b before:from-[#b98265]/40 before:to-white/[0.05]">
+            <div className="relative mt-8 space-y-1 before:absolute before:bottom-3 before:left-[0.34rem] before:top-3 before:w-px before:bg-[color:var(--color-border)]">
               {changes.map((change, index) => <RelationshipMoment at={change.at} key={`change-${index}`} summary={change.summary || "Something shifted between you."} />)}
               {relationshipEvents.slice(0, 12).map((event) => (
                 <RelationshipEvidenceMoment
@@ -155,28 +141,28 @@ export function RelationshipExperience({
         </section>
 
         <aside className="space-y-6">
-          <section className="rounded-[1.75rem] border border-white/[0.08] bg-white/[0.025] p-6">
-            <p className="text-xs uppercase tracking-[0.18em] text-[#857a70]">The shape you chose</p>
-            <h2 className="mt-3 font-eidolon-display text-2xl text-[#dfd5ca]">{draft.relationship_type || "A relationship without a script"}</h2>
-            <p className="mt-4 text-sm leading-6 text-[#8d857c]">{draft.consent_style || "Closeness should arrive through listening, clear consent, and respect for changing needs."}</p>
+          <section className="rounded-[var(--radius-lg)] border border-[color:var(--color-border)] bg-[color:var(--color-surface-quiet)] p-6">
+            <p className="text-xs uppercase tracking-[0.18em] text-[var(--color-text-muted)]">The shape you chose</p>
+            <h2 className="mt-3 font-eidolon-display text-2xl text-[var(--color-text-soft)]">{draft.relationship_type || "A relationship without a script"}</h2>
+            <p className="mt-4 text-sm leading-6 text-[var(--color-text-muted)]">{draft.consent_style || "Closeness should arrive through listening, clear consent, and respect for changing needs."}</p>
           </section>
-          <section className="rounded-[1.75rem] border border-white/[0.08] bg-white/[0.025] p-6">
-            <div className="flex items-center gap-3"><span className="grid h-9 w-9 place-items-center rounded-full bg-[#b98265]/[0.08] text-[#b98265]"><Icon className="h-4 w-4" name="shield" /></span><h2 className="font-eidolon-display text-2xl">Boundaries</h2></div>
-            <p className="mt-4 whitespace-pre-wrap text-sm leading-6 text-[#8e857c]">{draft.boundary_notes || "Your boundaries remain the quiet architecture of every conversation."}</p>
-            {activeBoundaries.length > 0 ? <div className="mt-5 border-t border-white/[0.07] pt-4"><p className="text-[0.65rem] uppercase tracking-[0.15em] text-[#8f7566]">Active boundaries you stated</p><ul className="mt-3 space-y-2">{activeBoundaries.map((event) => <li className="text-xs leading-5 text-[#a1988f]" key={event.id}>{event.summary}</li>)}</ul></div> : null}
-            {draft.soft_limits ? <div className="mt-5 border-t border-white/[0.07] pt-4"><p className="text-[0.65rem] uppercase tracking-[0.15em] text-[#756d66]">Move gently around</p><p className="mt-2 text-sm leading-6 text-[#938a81]">{draft.soft_limits}</p></div> : null}
+          <section className="rounded-[var(--radius-lg)] border border-[color:var(--color-border)] bg-[color:var(--color-surface-quiet)] p-6">
+            <div className="flex items-center gap-3"><span className="grid h-9 w-9 place-items-center rounded-full bg-[var(--color-accent)]/[0.08] text-[var(--color-accent)]"><Icon className="h-4 w-4" name="shield" /></span><h2 className="font-eidolon-display text-2xl">Boundaries</h2></div>
+            <p className="mt-4 whitespace-pre-wrap text-sm leading-6 text-[var(--color-text-muted)]">{draft.boundary_notes || "Your boundaries remain the quiet architecture of every conversation."}</p>
+            {activeBoundaries.length > 0 ? <div className="mt-5 border-t border-[color:var(--color-border)] pt-4"><p className="text-[0.65rem] uppercase tracking-[0.15em] text-[var(--color-accent)]">Active boundaries you stated</p><ul className="mt-3 space-y-2">{activeBoundaries.map((event) => <li className="text-xs leading-5 text-[var(--color-text-muted)]" key={event.id}>{event.summary}</li>)}</ul></div> : null}
+            {draft.soft_limits ? <div className="mt-5 border-t border-[color:var(--color-border)] pt-4"><p className="text-[0.65rem] uppercase tracking-[0.15em] text-[var(--color-text-faint)]">Move gently around</p><p className="mt-2 text-sm leading-6 text-[var(--color-text-muted)]">{draft.soft_limits}</p></div> : null}
           </section>
         </aside>
       </div>
 
-      <section className="mt-14 rounded-[1.75rem] border border-white/[0.08] bg-white/[0.025] p-6 sm:p-8">
-        <p className="text-xs uppercase tracking-[0.18em] text-[#857a70]">Your control</p>
+      <section className="mt-14 rounded-[var(--radius-lg)] border border-[color:var(--color-border)] bg-[color:var(--color-surface-quiet)] p-6 sm:p-8">
+        <p className="text-xs uppercase tracking-[0.18em] text-[var(--color-text-muted)]">Your control</p>
         <h2 className="mt-3 font-eidolon-display text-2xl">Change the interpretation, not your boundaries</h2>
-        <p className="mt-3 max-w-2xl text-sm leading-6 text-[#837b73]">You can reset how the current relationship feels while keeping its history, or restart its history while preserving every active boundary.</p>
+        <p className="mt-3 max-w-2xl text-sm leading-6 text-[var(--color-text-muted)]">You can reset how the current relationship feels while keeping its history, or restart its history while preserving every active boundary.</p>
         <div className="mt-6 flex flex-wrap items-center gap-3">
           <label className="sr-only" htmlFor="relationship-reset-focus">Relationship interpretation to reset</label>
           <select
-            className="min-h-11 rounded-full border border-white/[0.1] bg-[#161412] px-4 text-xs text-[#b6aca2] outline-none transition focus:border-[#b98265]/45"
+            className="min-h-11 rounded-[var(--radius-md)] border border-[color:var(--color-border)] bg-[var(--color-surface)] px-4 text-xs text-[var(--color-text-soft)] outline-none transition focus:border-[var(--color-accent)]/45"
             id="relationship-reset-focus"
             onChange={(event) => setResetFocus(event.target.value as ResetFocus)}
             value={resetFocus}
@@ -192,30 +178,20 @@ export function RelationshipExperience({
             <option value="history">Shared history</option>
             <option value="closeness">Closeness and attachment</option>
           </select>
-          <button className="min-h-11 rounded-full border border-white/[0.1] px-4 text-xs text-[#b6aca2] transition hover:border-white/[0.2] disabled:opacity-40" disabled={relationshipActionId !== null} onClick={() => {
+          <button className="min-h-11 rounded-[var(--radius-md)] border border-[color:var(--color-border)] px-4 text-xs text-[var(--color-text-soft)] transition hover:border-[color:var(--color-border-strong)] disabled:opacity-40" disabled={relationshipActionId !== null} onClick={() => {
             void onResetRelationship("dimensions", resetFocusDimensions(resetFocus));
           }} type="button">Reset selected</button>
-          <button className="min-h-11 rounded-full border border-white/[0.1] px-4 text-xs text-[#b6aca2] transition hover:border-white/[0.2] disabled:opacity-40" disabled={relationshipActionId !== null} onClick={() => {
+          <button className="min-h-11 rounded-[var(--radius-md)] border border-[color:var(--color-border)] px-4 text-xs text-[var(--color-text-soft)] transition hover:border-[color:var(--color-border-strong)] disabled:opacity-40" disabled={relationshipActionId !== null} onClick={() => {
             void onResetRelationship("dimensions");
           }} type="button">Reset everything</button>
-          <button className="min-h-11 rounded-full border border-[#b56e60]/25 px-4 text-xs text-[#c99a8e] transition hover:border-[#b56e60]/45 disabled:opacity-40" disabled={relationshipActionId !== null} onClick={() => {
+          <button className="min-h-11 rounded-[var(--radius-md)] border border-[var(--color-danger)]/25 px-4 text-xs text-[var(--color-danger-soft)] transition hover:border-[var(--color-danger)]/45 disabled:opacity-40" disabled={relationshipActionId !== null} onClick={() => {
             void onResetRelationship("restart");
           }} type="button">Restart relationship</button>
         </div>
       </section>
 
-      <LivingThreadsStory
-        actionId={actionId}
-        characterName={characterName}
-        threads={threads}
-        onDelete={onDelete}
-        onReopen={onReopen}
-        onResolve={onResolve}
-        onReturn={onReturn}
-      />
-
       {milestones.length > 0 ? (
-        <section className="mt-14 border-t border-white/[0.08] pt-10"><p className="text-xs uppercase tracking-[0.18em] text-[#857a70]">Landmarks</p><h2 className="mt-3 font-eidolon-display text-3xl">Moments that changed the texture</h2><div className="mt-6 grid gap-4 sm:grid-cols-2">{milestones.map((journal) => <article className="rounded-2xl border border-[#b98265]/15 bg-[#b98265]/[0.045] p-5" key={journal.id}><p className="text-[0.65rem] uppercase tracking-[0.15em] text-[#a27d68]">{journalResonance(journal)}</p><h3 className="mt-3 font-eidolon-display text-xl">{journal.title}</h3><p className="mt-2 line-clamp-3 text-xs leading-5 text-[#837a72]">{journal.summary}</p></article>)}</div></section>
+        <section className="mt-14 border-t border-[color:var(--color-border)] pt-10"><p className="text-xs uppercase tracking-[0.18em] text-[var(--color-text-muted)]">Landmarks</p><h2 className="mt-3 font-eidolon-display text-3xl">Moments that changed the texture</h2><div className="mt-6 grid gap-4 sm:grid-cols-2">{milestones.map((journal) => <article className="rounded-[var(--radius-md)] border border-[var(--color-accent)]/15 bg-[var(--color-accent)]/[0.045] p-5" key={journal.id}><p className="text-[0.65rem] uppercase tracking-[0.15em] text-[var(--color-accent)]">{journalResonance(journal)}</p><h3 className="mt-3 font-eidolon-display text-xl">{journal.title}</h3><p className="mt-2 line-clamp-3 text-xs leading-5 text-[var(--color-text-muted)]">{journal.summary}</p></article>)}</div></section>
       ) : null}
     </div>
   );
@@ -238,11 +214,11 @@ function resetFocusDimensions(focus: ResetFocus): RelationshipMetric[] {
 }
 
 function BondFacet({ icon, label, narrative }: { icon: "heart" | "message" | "shield"; label: string; narrative: string }) {
-  return <article className="bg-[#11100e] p-6 sm:p-7"><Icon className="h-5 w-5 text-[#b98265]" name={icon} /><p className="mt-5 text-xs uppercase tracking-[0.15em] text-[#857c74]">{label}</p><p className="mt-3 font-eidolon-display text-xl leading-7 text-[#d9cfc4]">{narrative}</p></article>;
+  return <article className="grid grid-cols-[2rem_minmax(0,1fr)] gap-4 border-b border-[color:var(--color-border)] py-6 sm:px-5"><Icon className="mt-0.5 h-5 w-5 text-[var(--color-accent)]" name={icon} /><div><p className="text-xs text-[var(--color-text-muted)]">{label}</p><p className="mt-2 font-eidolon-display text-xl leading-7 text-[var(--color-text-soft)]">{narrative}</p></div></article>;
 }
 
 function RelationshipMoment({ summary, at }: { summary: string; at?: string }) {
-  return <article className="relative grid grid-cols-[0.75rem_minmax(0,1fr)] gap-5 pb-7"><span className="relative z-10 mt-2 h-3 w-3 rounded-full border-2 border-[#14120f] bg-[#9f6a52] shadow-[0_0_0_1px_rgba(185,130,101,0.25)]" /><div><p className="text-sm leading-6 text-[#b8aea3]">{summary}</p>{at ? <p className="mt-1 text-[0.65rem] text-[#6e6760]">{longDate(at)}</p> : null}</div></article>;
+  return <article className="relative grid grid-cols-[0.75rem_minmax(0,1fr)] gap-5 pb-7"><span className="relative z-10 mt-2 h-3 w-3 rounded-full border-2 border-[var(--color-surface)] bg-[var(--color-accent)]" /><div><p className="text-sm leading-6 text-[var(--color-text-soft)]">{summary}</p>{at ? <p className="mt-1 text-[0.65rem] text-[var(--color-text-faint)]">{longDate(at)}</p> : null}</div></article>;
 }
 
 function RelationshipEvidenceMoment({
@@ -273,22 +249,22 @@ function RelationshipEvidenceMoment({
   const busy = actionId === event.id;
   return (
     <article className="relative grid grid-cols-[0.75rem_minmax(0,1fr)] gap-5 pb-7">
-      <span className={`relative z-10 mt-2 h-3 w-3 rounded-full border-2 border-[#14120f] ${event.event_type.includes("boundary") ? "bg-[#b57a69]" : "bg-[#9f6a52]"} shadow-[0_0_0_1px_rgba(185,130,101,0.25)]`} />
+      <span className={`relative z-10 mt-2 h-3 w-3 rounded-full border-2 border-[var(--color-surface)] ${event.event_type.includes("boundary") ? "bg-[var(--color-danger)]" : "bg-[var(--color-accent)]"}`} />
       <div>
-        <div className="flex flex-wrap items-center gap-2 text-[0.62rem] uppercase tracking-[0.14em] text-[#756d66]">
+        <div className="flex flex-wrap items-center gap-2 text-[0.62rem] uppercase tracking-[0.14em] text-[var(--color-text-faint)]">
           <span>{humanEventType(event.event_type)}</span>
           <span>·</span>
           <span>{event.significance}</span>
-          {event.is_boundary_active ? <span className="rounded-full border border-[#b98265]/20 px-2 py-0.5 text-[#b98b73]">active boundary</span> : null}
+          {event.is_boundary_active ? <span className="rounded-full border border-[var(--color-accent)]/20 px-2 py-0.5 text-[var(--color-accent-soft)]">active boundary</span> : null}
           {event.corrected ? <span>corrected</span> : null}
         </div>
         {editing ? (
           <div className="mt-3">
             {isCorrectableEventType(event.event_type) ? (
               <>
-                <label className="text-[0.65rem] uppercase tracking-[0.14em] text-[#756d66]" htmlFor={`relationship-event-type-${event.id}`}>Interpret as</label>
+                <label className="text-[0.65rem] uppercase tracking-[0.14em] text-[var(--color-text-faint)]" htmlFor={`relationship-event-type-${event.id}`}>Interpret as</label>
                 <select
-                  className="mb-3 mt-2 min-h-10 w-full rounded-xl border border-white/[0.1] bg-[#161412] px-3 text-xs text-[#b6aca2] outline-none focus:border-[#b98265]/45"
+                  className="mb-3 mt-2 min-h-10 w-full rounded-[var(--radius-sm)] border border-[color:var(--color-border)] bg-[var(--color-surface)] px-3 text-xs text-[var(--color-text-soft)] outline-none focus:border-[var(--color-accent)]/45"
                   id={`relationship-event-type-${event.id}`}
                   onChange={(change) => setEventType(change.target.value as CorrectableRelationshipEventType)}
                   value={eventType}
@@ -297,15 +273,15 @@ function RelationshipEvidenceMoment({
                 </select>
               </>
             ) : null}
-            <textarea className="min-h-24 w-full rounded-xl border border-white/[0.1] bg-black/20 px-3 py-2 text-sm leading-6 text-[#c8bdb2] outline-none focus:border-[#b98265]/45" maxLength={500} onChange={(change) => setEventSummary(change.target.value)} value={eventSummary} />
-            <div className="mt-2 flex gap-2"><button className="rounded-full bg-[#b98265]/15 px-3 py-1.5 text-xs text-[#cfaa96]" onClick={onCorrect} type="button">Save correction</button><button className="rounded-full px-3 py-1.5 text-xs text-[#817970]" onClick={onCancel} type="button">Cancel</button></div>
+            <textarea className="min-h-24 w-full rounded-[var(--radius-sm)] border border-[color:var(--color-border)] bg-[color:var(--color-surface-sunken)] px-3 py-2 text-sm leading-6 text-[var(--color-text-soft)] outline-none focus:border-[var(--color-accent)]/45" maxLength={500} onChange={(change) => setEventSummary(change.target.value)} value={eventSummary} />
+            <div className="mt-2 flex gap-2"><button className="rounded-full bg-[var(--color-accent)]/15 px-3 py-1.5 text-xs text-[var(--color-accent-soft)]" onClick={onCorrect} type="button">Save correction</button><button className="rounded-full px-3 py-1.5 text-xs text-[var(--color-text-muted)]" onClick={onCancel} type="button">Cancel</button></div>
           </div>
         ) : (
           <>
-            <p className="mt-2 text-sm leading-6 text-[#b8aea3]">{event.summary}</p>
-            {event.evidence_excerpt ? <p className="mt-2 border-l border-[#b98265]/20 pl-3 text-xs italic leading-5 text-[#81776f]">Because you said: “{event.evidence_excerpt}”</p> : null}
-            <p className="mt-1 text-[0.65rem] text-[#6e6760]">{longDate(event.occurred_at)}</p>
-            <div className="mt-2 flex gap-3"><button className="text-xs text-[#8f8177] transition hover:text-[#c2aea1] disabled:opacity-40" disabled={busy} onClick={onEdit} type="button">Correct</button><button className="text-xs text-[#8f6f69] transition hover:text-[#c59086] disabled:opacity-40" disabled={busy} onClick={onRemove} type="button">{busy ? "Removing…" : "Remove"}</button></div>
+            <p className="mt-2 text-sm leading-6 text-[var(--color-text-soft)]">{event.summary}</p>
+            {event.evidence_excerpt ? <p className="mt-2 border-l border-[var(--color-accent)]/20 pl-3 text-xs italic leading-5 text-[var(--color-text-muted)]">Because you said: “{event.evidence_excerpt}”</p> : null}
+            <p className="mt-1 text-[0.65rem] text-[var(--color-text-faint)]">{longDate(event.occurred_at)}</p>
+            <div className="mt-2 flex gap-3"><button className="text-xs text-[var(--color-text-muted)] transition hover:text-[var(--color-text-soft)] disabled:opacity-40" disabled={busy} onClick={onEdit} type="button">Correct</button><button className="text-xs text-[var(--color-danger-soft)] transition hover:text-[var(--color-danger-soft)] disabled:opacity-40" disabled={busy} onClick={onRemove} type="button">{busy ? "Removing…" : "Remove"}</button></div>
           </>
         )}
       </div>

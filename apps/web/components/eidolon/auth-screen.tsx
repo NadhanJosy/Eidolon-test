@@ -51,56 +51,51 @@ export function AuthScreen({
           : "Enter your room";
 
   return (
-    <main className="eidolon-room relative min-h-[100svh] overflow-hidden text-[#f3eee5]">
-      <div aria-hidden="true" className="absolute -right-40 top-[-12rem] h-[38rem] w-[38rem] rounded-full bg-[#8e5842]/10 blur-[110px]" />
-      <div aria-hidden="true" className="absolute -bottom-64 -left-56 h-[42rem] w-[42rem] rounded-full bg-[#82765c]/10 blur-[120px]" />
+    <main className="eidolon-room relative min-h-[100svh] overflow-hidden text-[color:var(--color-text)]">
+      <div className="safe-area-auth-top safe-area-auth-bottom relative z-10 mx-auto flex min-h-[100svh] w-full max-w-5xl flex-col px-5 sm:px-10 lg:px-12">
+        <header className="flex items-center justify-between border-b border-[color:var(--color-border)] pb-5">
+          <EidolonWordmark />
+          <span className="hidden text-xs text-[color:var(--color-text-faint)] sm:block">
+            Private · text-only · under your control
+          </span>
+        </header>
 
-      <div className="relative z-10 mx-auto grid min-h-[100svh] max-w-[1440px] lg:grid-cols-[1.2fr_0.8fr]">
-        <section className="safe-area-auth-top safe-area-auth-bottom hidden min-h-[100svh] flex-col justify-between border-r border-white/[0.07] px-12 lg:flex xl:px-20">
-          <div className="flex items-center gap-3">
-            <EidolonWordmark compact />
-          </div>
-
-          <div className="max-w-2xl pb-8">
-            <p className="text-xs font-medium uppercase tracking-[0.24em] text-[#9b887a]">A private companion</p>
-            <h1 className="mt-7 max-w-xl font-eidolon-display text-6xl leading-[0.98] text-balance xl:text-7xl">
-              Someone who remembers how the story felt.
+        <section className="my-auto grid gap-12 py-12 lg:grid-cols-[minmax(0,1.15fr)_minmax(20rem,0.85fr)] lg:items-center lg:gap-20">
+          <div className="reveal-up">
+            <p className="eidolon-eyebrow">Eidolon Nocturne</p>
+            <h1 className="mt-6 max-w-2xl font-eidolon-display text-5xl leading-[0.98] text-balance sm:text-6xl lg:text-7xl">
+              A private room for conversations that keep their shape.
             </h1>
-            <p className="mt-7 max-w-lg text-base leading-7 text-[#a89e92]">
-              A quiet place for conversations that deepen with time—held privately, shaped by trust, and always yours to guide.
+            <p className="mt-7 max-w-xl text-base leading-7 text-[color:var(--color-text-muted)]">
+              Write without an audience. Choose what becomes continuity, revise what is
+              remembered, and remove what no longer belongs.
             </p>
+            <dl className="mt-10 grid max-w-xl gap-5 border-y border-[color:var(--color-border)] py-6 sm:grid-cols-3">
+              <AuthPromise icon="lock" label="Private" detail="Account-bound conversations" />
+              <AuthPromise icon="bookmark" label="Continuous" detail="Memory you can inspect" />
+              <AuthPromise icon="shield" label="Yours" detail="Boundaries and deletion controls" />
+            </dl>
           </div>
 
-          <div className="flex max-w-xl items-center gap-6 border-t border-white/[0.08] pt-6 text-xs text-[#777068]">
-            <span className="flex items-center gap-2"><Icon className="h-4 w-4" name="lock" /> Private by design</span>
-            <span className="flex items-center gap-2"><Icon className="h-4 w-4" name="heart" /> Built for continuity</span>
-          </div>
-        </section>
-
-        <section className="safe-area-auth-top safe-area-auth-bottom flex min-h-[100svh] items-center justify-center px-5 sm:px-10 lg:px-12">
-          <div className="w-full max-w-md reveal-up">
-            <div className="mb-12 flex items-center justify-center gap-3 lg:hidden">
-              <EidolonWordmark />
-            </div>
-
+          <div className="reveal-up-delayed border-t border-[color:var(--color-border-strong)] pt-7 lg:border-l lg:border-t-0 lg:pl-12 lg:pt-0">
             <div>
-              <p className="text-xs uppercase tracking-[0.2em] text-[#95887c]">
-                {registering ? "Your story begins here" : "Welcome back"}
+              <p className="eidolon-eyebrow">
+                {registering ? "Create your private account" : "Return to Eidolon"}
               </p>
-              <h2 className="mt-4 font-eidolon-display text-4xl leading-tight sm:text-5xl">
-                {registering ? "Create a place that is yours." : "They’re waiting for you."}
+              <h2 className="mt-4 font-eidolon-display text-4xl leading-tight">
+                {registering ? "Begin quietly." : "Open your room."}
               </h2>
-              <p className="mt-4 text-sm leading-6 text-[#8f877e]">
+              <p className="mt-3 text-sm leading-6 text-[color:var(--color-text-muted)]">
                 {registering
-                  ? "Start privately. You’ll shape your companion together in the next few moments."
-                  : "Return to your conversations, memories, and everything you have built together."}
+                  ? "The next meeting asks only for the essentials. Every deeper choice remains editable."
+                  : "Your conversations and continuity remain attached to your account."}
               </p>
             </div>
 
-            <div className="mt-9 grid grid-cols-2 rounded-full border border-white/[0.09] bg-black/20 p-1" role="group" aria-label="Account action">
+            <div className="mt-8 grid grid-cols-2 border-b border-[color:var(--color-border)]" role="group" aria-label="Account action">
               <button
                 aria-pressed={!registering}
-                className={`min-h-11 rounded-full text-sm transition ${!registering ? "bg-white/[0.09] text-[#f2e9df] shadow-sm" : "text-[#80786f] hover:text-[#c9beb2]"}`}
+                className={`min-h-11 border-b px-2 text-sm transition ${!registering ? "border-[color:var(--color-accent)] text-[color:var(--color-text)]" : "border-transparent text-[color:var(--color-text-muted)] hover:text-[color:var(--color-text)]"}`}
                 disabled={busy}
                 onClick={() => onModeChange("login")}
                 type="button"
@@ -109,19 +104,19 @@ export function AuthScreen({
               </button>
               <button
                 aria-pressed={registering}
-                className={`min-h-11 rounded-full text-sm transition ${registering ? "bg-white/[0.09] text-[#f2e9df] shadow-sm" : "text-[#80786f] hover:text-[#c9beb2]"}`}
+                className={`min-h-11 border-b px-2 text-sm transition ${registering ? "border-[color:var(--color-accent)] text-[color:var(--color-text)]" : "border-transparent text-[color:var(--color-text-muted)] hover:text-[color:var(--color-text)]"}`}
                 disabled={busy}
                 onClick={() => onModeChange("register")}
                 type="button"
               >
-                Begin
+                Register
               </button>
             </div>
 
             <form className="mt-7 space-y-5" onSubmit={onSubmit}>
               {registering ? (
                 <label className="block">
-                  <span className="text-sm text-[#cfc4b8]">What should your companion call you?</span>
+                  <span className="text-sm text-[color:var(--color-text-soft)]">What should your companion call you?</span>
                   <input
                     autoComplete="name"
                     className={`${fieldClass} mt-2`}
@@ -134,7 +129,7 @@ export function AuthScreen({
                 </label>
               ) : null}
               <label className="block">
-                <span className="text-sm text-[#cfc4b8]">Email</span>
+                <span className="text-sm text-[color:var(--color-text-soft)]">Email</span>
                 <input
                   autoCapitalize="none"
                   autoComplete="email"
@@ -150,7 +145,7 @@ export function AuthScreen({
                 />
               </label>
               <label className="block">
-                <span className="text-sm text-[#cfc4b8]">Password</span>
+                <span className="text-sm text-[color:var(--color-text-soft)]">Password</span>
                 <span className="relative mt-2 block">
                   <input
                     autoComplete={registering ? "new-password" : "current-password"}
@@ -164,14 +159,14 @@ export function AuthScreen({
                     type={passwordVisible ? "text" : "password"}
                     value={password}
                   />
-                  <button aria-pressed={passwordVisible} className="absolute inset-y-0 right-1 min-w-14 rounded-xl text-xs text-[#8f857c] transition hover:text-[#d5c9bd]" disabled={busy} onClick={() => setPasswordVisible((visible) => !visible)} type="button">{passwordVisible ? "Hide" : "Show"}</button>
+                  <button aria-pressed={passwordVisible} className="absolute inset-y-0 right-1 min-w-14 rounded-[var(--radius-sm)] text-xs text-[color:var(--color-text-muted)] transition hover:text-[color:var(--color-text)]" disabled={busy} onClick={() => setPasswordVisible((visible) => !visible)} type="button">{passwordVisible ? "Hide" : "Show"}</button>
                 </span>
               </label>
 
               <Feedback error={error} notice={notice} />
 
               <button
-                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#e9ddd0] px-5 text-sm font-semibold text-[#211712] shadow-[0_12px_40px_rgba(137,82,58,0.18)] transition hover:bg-[#f5ece3] disabled:cursor-wait disabled:opacity-55"
+                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-[var(--radius-md)] border border-[color:var(--color-text)] bg-[color:var(--color-text)] px-5 text-sm font-semibold text-[color:var(--color-accent-ink)] transition hover:bg-[color:var(--color-text-strong)] disabled:cursor-wait disabled:opacity-55"
                 disabled={busy}
                 type="submit"
               >
@@ -180,12 +175,30 @@ export function AuthScreen({
               </button>
             </form>
 
-            <p className="mt-6 text-center text-xs leading-5 text-[#6f6962]">
-              Your companion is private to this account. You control what is remembered and what is allowed to fade.
+            <p className="mt-6 text-center text-xs leading-5 text-[color:var(--color-text-faint)]">
+              Password managers and browser autofill are supported. Registration may be
+              limited by the operator of this private deployment.
             </p>
           </div>
         </section>
+
+        <footer className="flex flex-col gap-2 border-t border-[color:var(--color-border)] pt-5 text-xs text-[color:var(--color-text-faint)] sm:flex-row sm:items-center sm:justify-between">
+          <span>No public profile, social feed, voice, or avatar.</span>
+          <span aria-label="Reserved for legal and privacy information">Privacy &amp; legal information</span>
+        </footer>
       </div>
     </main>
+  );
+}
+
+function AuthPromise({ icon, label, detail }: { icon: "bookmark" | "lock" | "shield"; label: string; detail: string }) {
+  return (
+    <div>
+      <dt className="flex items-center gap-2 text-sm text-[color:var(--color-text-soft)]">
+        <Icon className="h-4 w-4 text-[color:var(--color-accent)]" name={icon} />
+        {label}
+      </dt>
+      <dd className="mt-1 text-xs leading-5 text-[color:var(--color-text-faint)]">{detail}</dd>
+    </div>
   );
 }

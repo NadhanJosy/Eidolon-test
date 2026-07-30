@@ -44,10 +44,8 @@ more surface area.
      API/database is worth its operational and cost overhead
 
 4. Product polish
-   - add deterministic browser smoke coverage for authenticated mobile and
-     desktop journeys, responsive layout, keyboard focus, and scroll restoration
-   - add visual-regression and screen-reader checks around the design system,
-     onboarding dialog, chat composer, and destructive confirmations
+   - extend the deterministic Nocturne browser and visual-regression suite with
+     dedicated screen-reader checks
    - build a consented SFW evaluation set for cognition precision/recall,
      correction accuracy, moment worthiness, and natural callback quality
    - tune prompt budgets and repetitive-response checks from real SFW evidence

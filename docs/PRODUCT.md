@@ -56,11 +56,13 @@ Users can create and edit multiple companions. An authored profile covers:
 The API validates and canonicalizes the complete profile. The frontend is not a
 security boundary.
 
-First-run companion creation is a progressive meeting flow: presence,
-personality, relationship expectations, and an opening line appear before the
-deeper optional profile fields. An unfinished draft may be restored only within
-the same browser tab; the persisted companion remains the backend's source of
-truth.
+First-run companion creation is a three-step meeting: presence (name,
+atmosphere, deterministic starting disposition, and accent), relationship
+direction with one authoritative communication boundary, then an opening line.
+The chosen disposition fills a disclosed, deterministic SFW profile without a
+provider call. All deeper authored fields remain available in Settings. An
+unfinished draft may be restored only within the same browser tab; the
+persisted companion remains the backend's source of truth.
 
 ### Conversations
 
@@ -247,8 +249,13 @@ traces, or another user's data.
 
 - lightweight, responsive, mobile-first, and keyboard usable
 - readable at narrow phone and desktop widths without document-level overflow
-- text-first, intimate, calm, and non-corporate, with a reusable dark
-  paper-and-ember visual language rather than a generic dashboard treatment
+- text-first, intimate, calm, and non-corporate, with the reusable dark,
+  editorial Eidolon Nocturne language: warm paper/ink contrast, restrained
+  metal accents, local serif/sans typography, and deterministic companion
+  sigils rather than avatars
+- three primary destinations: Conversation, Chronicle, and Settings; Chronicle
+  groups Letters, Memories, Moments, Relationship, and Threads without
+  flattening those distinct systems
 - progressive onboarding that asks for essential choices first and keeps an
   unfinished draft in the current tab
 - chat-centred navigation with stable per-view and per-thread scroll behaviour

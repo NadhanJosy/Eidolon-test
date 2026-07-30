@@ -234,3 +234,27 @@ Validation:
 - Ruff lint and format checks passed.
 - Frontend ESLint, TypeScript, and static production build passed through
   `make verify`.
+
+## 2026-07-30 — Eidolon Nocturne experience
+
+Outcome:
+
+- Rebuilt the complete frontend as a restrained editorial, text-first
+  experience with local licensed typography, semantic design tokens,
+  deterministic companion sigils, and accessible responsive interaction states.
+- Simplified the product to Conversation, Chronicle, and Settings; grouped
+  Letters, Memories, Moments, Relationship, and Threads in Chronicle; reduced
+  first-run creation to three disclosed deterministic steps while retaining
+  every deeper companion, privacy, memory, proactive, and adult control.
+- Added production-rendered Playwright journeys and visual baselines for auth,
+  onboarding, empty and populated chat, SSE stop/retry, Chronicle, privacy,
+  destructive confirmation, offline drafting, focus, scroll restoration, and
+  320/390/768/1440 responsive layouts.
+
+Validation:
+
+- Alembic remained at head; 342 non-live backend tests and Ruff lint/format
+  checks passed.
+- Frontend ESLint, TypeScript, Next.js 16.2.12 static production build, and four
+  deterministic Playwright browser/visual journeys passed after a clean
+  install; the production dependency audit reported zero vulnerabilities.

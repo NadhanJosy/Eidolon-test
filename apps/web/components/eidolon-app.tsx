@@ -21,9 +21,11 @@ import { ConversationLibrary } from "./eidolon/conversation-library";
 import {
   CompanionPortrait,
   EidolonWordmark,
-  Feedback
+  Feedback,
+  PageHeading
 } from "./eidolon/experience-primitives";
 import { Icon, type IconName } from "./eidolon/icons";
+import { LivingThreadsStory } from "./eidolon/living-threads";
 import { MemoryArchive } from "./eidolon/memory-archive";
 import { MomentsJournal } from "./eidolon/moments-journal";
 import { OnboardingExperience } from "./eidolon/onboarding-experience";
@@ -44,21 +46,34 @@ import type {
 } from "./eidolon/types";
 import { useEidolonController } from "./eidolon/use-eidolon-controller";
 
-type AppView = "chat" | "inbox" | "memories" | "relationship" | "moments" | "settings";
+type AppView = "conversation" | "chronicle" | "settings";
+type ChronicleSection = "letters" | "memories" | "moments" | "relationship" | "threads";
+type ScrollView = AppView | `chronicle:${ChronicleSection}`;
 
 const destinations: Array<{ id: AppView; icon: IconName; label: string }> = [
-  { id: "chat", icon: "message", label: "Chat" },
-  { id: "inbox", icon: "moon", label: "Inbox" },
-  { id: "memories", icon: "bookmark", label: "Memories" },
-  { id: "relationship", icon: "heart", label: "Relationship" },
-  { id: "moments", icon: "book", label: "Moments" },
+  { id: "conversation", icon: "message", label: "Conversation" },
+  { id: "chronicle", icon: "book", label: "Chronicle" },
   { id: "settings", icon: "settings", label: "Settings" }
+];
+
+const chronicleSections: Array<{
+  id: ChronicleSection;
+  icon: IconName;
+  label: string;
+}> = [
+  { id: "letters", icon: "moon", label: "Letters" },
+  { id: "memories", icon: "bookmark", label: "Memories" },
+  { id: "moments", icon: "book", label: "Moments" },
+  { id: "relationship", icon: "heart", label: "Relationship" },
+  { id: "threads", icon: "sparkles", label: "Threads" }
 ];
 
 export function EidolonApp() {
   const { state, actions } = useEidolonController();
   const activeCharacterId = state.activeCharacter?.id;
-  const [view, setView] = useState<AppView>("chat");
+  const [view, setView] = useState<AppView>("conversation");
+  const [chronicleSection, setChronicleSection] =
+    useState<ChronicleSection>("letters");
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [librarySelectionBusy, setLibrarySelectionBusy] = useState(false);
   const [completedOnboardingKey, setCompletedOnboardingKey] = useState<string | null>(null);
@@ -73,7 +88,7 @@ export function EidolonApp() {
     after: string;
   } | null>(null);
   const contentScrollRef = useRef<HTMLDivElement | null>(null);
-  const viewScrollPositions = useRef<Partial<Record<AppView, number>>>({});
+  const viewScrollPositions = useRef<Partial<Record<ScrollView, number>>>({});
   const onboardingStorageKey =
     state.user && state.activeCharacter && state.activeConversation
       ? `eidolon:onboarding:${state.user.id}:${state.activeCharacter.id}`
@@ -95,13 +110,14 @@ export function EidolonApp() {
   }, [activeCharacterId]);
 
   useEffect(() => {
-    if (view === "chat") return;
+    if (view === "conversation") return;
+    const scrollKey = scrollViewKey(view, chronicleSection);
     const frame = window.requestAnimationFrame(() => {
       const scroller = contentScrollRef.current;
-      if (scroller) scroller.scrollTop = viewScrollPositions.current[view] ?? 0;
+      if (scroller) scroller.scrollTop = viewScrollPositions.current[scrollKey] ?? 0;
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [view]);
+  }, [chronicleSection, view]);
 
   useEffect(() => {
     if (!state.token || !activeCharacterId) {
@@ -175,11 +191,23 @@ export function EidolonApp() {
     state.accountMutating ||
     state.conversationMutating;
 
-  function navigate(nextView: AppView) {
-    if (view !== "chat" && contentScrollRef.current) {
-      viewScrollPositions.current[view] = contentScrollRef.current.scrollTop;
+  function preserveViewScroll() {
+    if (view !== "conversation" && contentScrollRef.current) {
+      viewScrollPositions.current[scrollViewKey(view, chronicleSection)] =
+        contentScrollRef.current.scrollTop;
     }
+  }
+
+  function navigate(nextView: AppView) {
+    preserveViewScroll();
     setView(nextView);
+    setLibraryOpen(false);
+  }
+
+  function openChronicle(section: ChronicleSection) {
+    preserveViewScroll();
+    setChronicleSection(section);
+    setView("chronicle");
     setLibraryOpen(false);
   }
 
@@ -200,7 +228,7 @@ export function EidolonApp() {
     setLibrarySelectionBusy(true);
     try {
       if (await actions.selectCharacter(character)) {
-        setView("chat");
+        setView("conversation");
         setLibraryOpen(false);
       } else {
         setUnreadEntry(previousUnreadEntry);
@@ -221,7 +249,7 @@ export function EidolonApp() {
     setLibrarySelectionBusy(true);
     try {
       if (await actions.selectConversation(conversation)) {
-        setView("chat");
+        setView("conversation");
         setLibraryOpen(false);
       } else {
         setUnreadEntry(previousUnreadEntry);
@@ -238,7 +266,7 @@ export function EidolonApp() {
     );
     if (!conversation || !(await actions.selectConversation(conversation))) return;
     setUnreadEntry(null);
-    setView("chat");
+    setView("conversation");
     if (item.message_id) {
       window.setTimeout(() => {
         document.getElementById(`message-${item.message_id}`)?.scrollIntoView({
@@ -254,7 +282,7 @@ export function EidolonApp() {
   async function createConversation() {
     if (await actions.createConversationForCurrentCharacter("normal")) {
       setUnreadEntry(null);
-      setView("chat");
+      setView("conversation");
       setLibraryOpen(false);
     }
   }
@@ -263,7 +291,7 @@ export function EidolonApp() {
     if (message.conversation_id !== state.activeConversation?.id) {
       return;
     }
-    setView("chat");
+    setView("conversation");
     setLibraryOpen(false);
     setUnreadEntry(null);
     window.requestAnimationFrame(() => {
@@ -301,7 +329,7 @@ export function EidolonApp() {
       window.localStorage.setItem(onboardingKey, "complete");
     }
     setCompletedOnboardingKey(onboardingKey);
-    setView("chat");
+    setView("conversation");
     return { ok: true };
   }
 
@@ -311,7 +339,7 @@ export function EidolonApp() {
       return { ok: false, error: result.error };
     }
     setCreatingCompanion(false);
-    setView("chat");
+    setView("conversation");
     setLibraryOpen(false);
     return { ok: true };
   }
@@ -395,11 +423,11 @@ export function EidolonApp() {
 
   return (
     <main
-      className="eidolon-room relative h-[100dvh] overflow-hidden text-[#f3eee5]"
+      className="eidolon-room relative h-[100dvh] overflow-hidden text-[color:var(--color-text)]"
       data-companion-theme={companionTheme}
     >
-      <div className="relative z-10 flex h-full min-h-0">
-        <DesktopNavigation
+      <div className="relative z-10 flex h-full min-h-0 flex-col">
+        <DesktopMasthead
           active={view}
           characterName={characterName}
           inboxUnread={currentInboxUnread}
@@ -408,78 +436,90 @@ export function EidolonApp() {
           onOpenLibrary={() => setLibraryOpen(true)}
         />
 
-        <div className="flex min-w-0 flex-1 flex-col">
-          <CompanionHeader
-            characterName={characterName}
-            conversationTitle={state.activeConversation?.title}
-            privacyMode={state.activeConversationPrivacyMode}
-            theme={state.characterDraft.visual_theme}
-            relationshipLabel={relationshipLabel(state.relationship ? relationshipPhase(state.relationship) : "new connection")}
-            unreadCount={state.conversations.reduce((total, conversation) => total + conversation.unread_count, 0)}
-            onOpenLibrary={() => setLibraryOpen(true)}
-          />
+        <CompanionHeader
+          characterName={characterName}
+          conversationTitle={
+            view === "conversation"
+              ? state.activeConversation?.title
+              : view === "chronicle"
+                ? `Chronicle · ${chronicleSections.find((item) => item.id === chronicleSection)?.label}`
+                : "Settings"
+          }
+          privacyMode={state.activeConversationPrivacyMode}
+          theme={state.characterDraft.visual_theme}
+          relationshipLabel={relationshipLabel(state.relationship ? relationshipPhase(state.relationship) : "new connection")}
+          unreadCount={state.conversations.reduce((total, conversation) => total + conversation.unread_count, 0)}
+          onOpenLibrary={() => setLibraryOpen(true)}
+        />
 
-          <div className="min-h-0 flex-1 overflow-hidden pb-[4.45rem] lg:pb-0">
-            {view === "chat" ? (
-              <ChatSurface
-                busy={interactionBusy}
-                character={state.activeCharacter}
-                characterScenario={characterScenarioPreset(state.activeCharacter)}
-                contentMode={state.contentMode}
-                conversationId={state.activeConversation?.id ?? null}
-                continuityThreads={state.continuityThreads}
-                draft={state.messageDraft}
-                editableTitle={state.conversationTitle}
-                editingMessageId={state.editingMessageId}
-                error={experienceError}
-                failedTurn={state.failedTurn}
-                memoryCapturePolicy={characterMemoryCapturePolicy(state.activeCharacter)}
-                messages={state.sortedMessages}
-                loading={state.conversationSwitchingId === state.activeConversation?.id}
-                unreadAfter={activeUnreadAfter}
-                notice={state.notice}
-                pendingOutgoingContent={state.pendingOutgoingContent}
-                privateTurn={state.privateTurn}
-                privacyMode={state.activeConversationPrivacyMode}
-                rememberedMessageIds={rememberedMessageIds}
-                rememberingMessageId={state.rememberingMessageId}
-                scenarioDraft={state.conversationScenarioDraft}
-                scenarioMode={conversationScenarioMode(state.activeConversation)}
-                scenarioText={conversationCustomScenario(state.activeConversation)}
-                sending={state.sending}
-                setDraft={actions.setMessageDraft}
-                setEditableTitle={actions.setConversationTitle}
-                setPrivateTurn={actions.setPrivateTurn}
-                setScenarioDraft={actions.setConversationScenarioDraft}
-                streamPhase={state.streamPhase}
-                streamingContent={state.streamingContent}
-                threadActionId={state.threadActionId}
-                threadDraft={state.threadDraft}
-                setThreadDraft={actions.setThreadDraft}
-                onAddContinuityThread={actions.addContinuityThread}
-                onCancelEdit={actions.cancelEditMessage}
-                onDelete={confirmMessageDeletion}
-                onEdit={actions.startEditMessage}
-                onOpenMemories={() => navigate("memories")}
-                onDeleteContinuityThread={confirmThreadDeletion}
-                onReopenContinuityThread={actions.reopenContinuityThread}
-                onRemember={actions.rememberMessage}
-                onResolveContinuityThread={actions.resolveContinuityThread}
-                onReroll={actions.rerollMessage}
-                onResetScenario={actions.resetActiveConversationScenario}
-                onSaveScenario={actions.saveActiveConversationScenario}
-                onSaveTitle={actions.saveConversationTitle}
-                onSetPrivacyMode={actions.setActiveConversationPrivacyMode}
-                onSubmit={actions.sendMessage}
-                onRetryFailed={actions.retryFailedTurn}
-                onStop={actions.stopResponse}
-                onUnreadSeen={() => setUnreadEntry(null)}
-              />
-            ) : null}
+        <div className="min-h-0 flex-1 overflow-hidden pb-[var(--nav-height)] lg:pb-0">
+          {view === "conversation" ? (
+            <ChatSurface
+              busy={interactionBusy}
+              character={state.activeCharacter}
+              characterScenario={characterScenarioPreset(state.activeCharacter)}
+              contentMode={state.contentMode}
+              conversationId={state.activeConversation?.id ?? null}
+              continuityThreads={state.continuityThreads}
+              draft={state.messageDraft}
+              editableTitle={state.conversationTitle}
+              editingMessageId={state.editingMessageId}
+              error={experienceError}
+              failedTurn={state.failedTurn}
+              memoryCapturePolicy={characterMemoryCapturePolicy(state.activeCharacter)}
+              messages={state.sortedMessages}
+              loading={state.conversationSwitchingId === state.activeConversation?.id}
+              unreadAfter={activeUnreadAfter}
+              notice={state.notice}
+              pendingOutgoingContent={state.pendingOutgoingContent}
+              privateTurn={state.privateTurn}
+              privacyMode={state.activeConversationPrivacyMode}
+              rememberedMessageIds={rememberedMessageIds}
+              rememberingMessageId={state.rememberingMessageId}
+              scenarioDraft={state.conversationScenarioDraft}
+              scenarioMode={conversationScenarioMode(state.activeConversation)}
+              scenarioText={conversationCustomScenario(state.activeConversation)}
+              sending={state.sending}
+              setDraft={actions.setMessageDraft}
+              setEditableTitle={actions.setConversationTitle}
+              setPrivateTurn={actions.setPrivateTurn}
+              setScenarioDraft={actions.setConversationScenarioDraft}
+              streamPhase={state.streamPhase}
+              streamingContent={state.streamingContent}
+              threadActionId={state.threadActionId}
+              threadDraft={state.threadDraft}
+              setThreadDraft={actions.setThreadDraft}
+              onAddContinuityThread={actions.addContinuityThread}
+              onCancelEdit={actions.cancelEditMessage}
+              onDelete={confirmMessageDeletion}
+              onEdit={actions.startEditMessage}
+              onOpenMemories={() => openChronicle("memories")}
+              onDeleteContinuityThread={confirmThreadDeletion}
+              onReopenContinuityThread={actions.reopenContinuityThread}
+              onRemember={actions.rememberMessage}
+              onResolveContinuityThread={actions.resolveContinuityThread}
+              onReroll={actions.rerollMessage}
+              onResetScenario={actions.resetActiveConversationScenario}
+              onSaveScenario={actions.saveActiveConversationScenario}
+              onSaveTitle={actions.saveConversationTitle}
+              onSetPrivacyMode={actions.setActiveConversationPrivacyMode}
+              onSubmit={actions.sendMessage}
+              onRetryFailed={actions.retryFailedTurn}
+              onStop={actions.stopResponse}
+              onUnreadSeen={() => setUnreadEntry(null)}
+            />
+          ) : null}
 
-            {view !== "chat" ? (
-              <div className="h-full overflow-y-auto overscroll-contain" ref={contentScrollRef}>
-                {view === "memories" ? (
+          {view !== "conversation" ? (
+            <div className="h-full overflow-y-auto overscroll-contain" ref={contentScrollRef}>
+              {view === "chronicle" ? (
+                <>
+                  <ChronicleNavigation
+                    active={chronicleSection}
+                    inboxUnread={currentInboxUnread}
+                    onNavigate={openChronicle}
+                  />
+                  {chronicleSection === "memories" ? (
                   <MemoryArchive
                     characterName={characterName}
                     editingMemoryId={state.editingMemoryId}
@@ -510,8 +550,8 @@ export function EidolonApp() {
                     onSaveEdit={actions.saveMemoryEdit}
                     onTogglePinned={actions.toggleMemoryPinned}
                   />
-                ) : null}
-                {view === "inbox" ? (
+                  ) : null}
+                  {chronicleSection === "letters" ? (
                   <ProactiveInbox
                     characterId={state.activeCharacter?.id ?? null}
                     characterName={characterName}
@@ -520,31 +560,22 @@ export function EidolonApp() {
                     onReturnToChat={(item) => void returnToProactiveNote(item)}
                     onUnreadChange={updateInboxUnread}
                   />
-                ) : null}
-                {view === "relationship" ? (
+                  ) : null}
+                  {chronicleSection === "relationship" ? (
                   <RelationshipExperience
-                    actionId={state.threadActionId}
                     characterName={characterName}
                     draft={state.characterDraft}
                     journals={state.journals}
                     relationship={state.relationship}
                     relationshipActionId={state.relationshipActionId}
                     relationshipEvents={state.relationshipEvents}
-                    threads={state.continuityThreads}
                     timeline={state.timeline}
                     onCorrectRelationshipMoment={actions.correctRelationshipMoment}
-                    onDelete={confirmThreadDeletion}
                     onRemoveRelationshipMoment={confirmRelationshipMomentRemoval}
-                    onReopen={actions.reopenContinuityThread}
                     onResetRelationship={confirmRelationshipReset}
-                    onResolve={actions.resolveContinuityThread}
-                    onReturn={(thread) => {
-                      actions.setMessageDraft(`Can we come back to this: ${thread.content}`);
-                      navigate("chat");
-                    }}
                   />
-                ) : null}
-                {view === "moments" ? (
+                  ) : null}
+                  {chronicleSection === "moments" ? (
                   <MomentsJournal
                     characterName={characterName}
                     editSummary={state.journalEditSummary}
@@ -564,9 +595,25 @@ export function EidolonApp() {
                     onSaveEdit={actions.saveJournalEdit}
                     onStartEdit={actions.startJournalEdit}
                   />
-                ) : null}
-                {view === "settings" ? (
-                  <SettingsExperience
+                  ) : null}
+                  {chronicleSection === "threads" ? (
+                    <ThreadsChronicle
+                      actionId={state.threadActionId}
+                      characterName={characterName}
+                      threads={state.continuityThreads}
+                      onDelete={confirmThreadDeletion}
+                      onReopen={actions.reopenContinuityThread}
+                      onResolve={actions.resolveContinuityThread}
+                      onReturn={(thread) => {
+                        actions.setMessageDraft(`Can we come back to this: ${thread.content}`);
+                        navigate("conversation");
+                      }}
+                    />
+                  ) : null}
+                </>
+              ) : null}
+              {view === "settings" ? (
+                <SettingsExperience
                     accountActionId={state.accountActionId}
                     adultModeAvailable={state.adultModeAvailable}
                     adultReadinessState={state.adultReadinessState}
@@ -592,19 +639,18 @@ export function EidolonApp() {
                     onDeleteAccount={actions.deleteAccount}
                     onDeleteConversation={actions.deleteActiveConversation}
                     onExport={actions.exportAccount}
-                    onLogout={() => { setView("chat"); actions.clearAuth(); }}
+                    onLogout={() => { setView("conversation"); actions.clearAuth(); }}
                     onSaveCharacter={() => actions.saveCharacter()}
                     onSaveName={() => { void actions.updateUser({ display_name: state.displayName }); }}
                     onSetPrivacyMode={(mode) => { void actions.setActiveConversationPrivacyMode(mode); }}
                     onToggleAgeGate={() => { void actions.updateUser({ age_gate_confirmed: !currentUser.age_gate_confirmed }); }}
-                  />
-                ) : null}
-                <div className="fixed bottom-24 left-1/2 z-50 w-[min(92vw,34rem)] -translate-x-1/2 lg:bottom-6">
-                  <Feedback error={experienceError} notice={state.notice} />
-                </div>
+                />
+              ) : null}
+              <div className="fixed bottom-24 left-1/2 z-50 w-[min(92vw,34rem)] -translate-x-1/2 lg:bottom-6">
+                <Feedback error={experienceError} notice={state.notice} />
               </div>
-            ) : null}
-          </div>
+            </div>
+          ) : null}
         </div>
 
         <MobileNavigation active={view} inboxUnread={currentInboxUnread} onNavigate={navigate} />
@@ -659,44 +705,169 @@ export function EidolonApp() {
 
 function CompanionHeader({ characterName, conversationTitle, privacyMode, theme, relationshipLabel, unreadCount, onOpenLibrary }: { characterName: string; conversationTitle: string | null | undefined; privacyMode: ConversationPrivacyMode; theme: string; relationshipLabel: string; unreadCount: number; onOpenLibrary: () => void }) {
   return (
-    <header className="safe-area-header relative z-40 flex min-h-[4.75rem] items-center justify-between gap-4 border-b border-white/[0.07] bg-[#0b0a09]/88 px-4 backdrop-blur-2xl sm:px-6 lg:px-8">
-      <button aria-label={`Open conversations with ${characterName}`} className="group flex min-h-11 min-w-0 items-center gap-3 rounded-2xl pr-3 text-left transition hover:bg-white/[0.035]" onClick={onOpenLibrary} type="button">
-        <CompanionPortrait name={characterName} size="small" theme={theme} />
-        <span className="min-w-0"><span className="flex items-center gap-2"><span className="truncate font-eidolon-display text-xl text-[#eee5dc]">{characterName}</span><Icon className="h-3.5 w-3.5 text-[#847b72] transition group-hover:text-[#ba907a]" name="chevron-down" /></span><span className="block max-w-[55vw] truncate text-[0.68rem] text-[#8b8279] sm:max-w-sm">{conversationTitle?.trim() || relationshipLabel}{privacyMode === "private" ? " · Private" : ""}</span></span>
+    <header className="safe-area-header relative z-40 flex min-h-[var(--header-height)] items-center justify-between gap-4 border-b border-[color:var(--color-border)] bg-[color:var(--color-canvas)] px-4 sm:px-6 lg:px-8">
+      <button aria-label={`Open companions and conversations with ${characterName}`} className="group flex min-h-11 min-w-0 items-center gap-3 rounded-[var(--radius-md)] pr-3 text-left transition hover:bg-[color:var(--color-surface-quiet)]" onClick={onOpenLibrary} type="button">
+        <CompanionPortrait decorative name={characterName} size="small" theme={theme} />
+        <span className="min-w-0">
+          <span className="flex items-center gap-2">
+            <span className="truncate font-eidolon-display text-xl text-[color:var(--color-text)]">{characterName}</span>
+            <Icon className="h-3.5 w-3.5 text-[color:var(--color-text-faint)] transition group-hover:text-[color:var(--color-accent-soft)]" name="chevron-down" />
+          </span>
+          <span className="block max-w-[55vw] truncate text-[0.7rem] text-[color:var(--color-text-muted)] sm:max-w-sm">
+            {conversationTitle?.trim() || relationshipLabel}
+            {privacyMode === "private" ? " · Private" : ""}
+          </span>
+        </span>
       </button>
-      <button className="relative flex min-h-11 items-center gap-2 rounded-full border border-white/[0.09] bg-white/[0.025] px-3 text-xs text-[#9b9187] transition hover:border-white/[0.18] hover:text-[#d4c8bd]" onClick={onOpenLibrary} type="button"><Icon className="h-4 w-4" name="archive" /><span className="hidden sm:inline">Shared history</span>{unreadCount > 0 ? <span className="grid h-4 min-w-4 place-items-center rounded-full bg-[#bd8163] px-1 text-[0.58rem] font-semibold text-[#190f0b]">{unreadCount > 9 ? "9+" : unreadCount}</span> : null}</button>
+      <button className="relative flex min-h-11 items-center gap-2 rounded-[var(--radius-md)] border border-[color:var(--color-border)] px-3 text-xs text-[color:var(--color-text-muted)] transition hover:border-[color:var(--color-border-strong)] hover:text-[color:var(--color-text)]" onClick={onOpenLibrary} type="button">
+        <Icon className="h-4 w-4" name="archive" />
+        <span className="hidden sm:inline">Conversations</span>
+        {unreadCount > 0 ? (
+          <span className="grid h-4 min-w-4 place-items-center rounded-full bg-[color:var(--color-accent)] px-1 text-[0.58rem] font-semibold text-[color:var(--color-accent-ink)]">
+            {unreadCount > 9 ? "9+" : unreadCount}
+          </span>
+        ) : null}
+      </button>
     </header>
   );
 }
 
-function DesktopNavigation({ active, characterName, theme, inboxUnread, onNavigate, onOpenLibrary }: { active: AppView; characterName: string; theme: string; inboxUnread: number; onNavigate: (view: AppView) => void; onOpenLibrary: () => void }) {
+function DesktopMasthead({ active, characterName, theme, inboxUnread, onNavigate, onOpenLibrary }: { active: AppView; characterName: string; theme: string; inboxUnread: number; onNavigate: (view: AppView) => void; onOpenLibrary: () => void }) {
   return (
-    <aside className="hidden w-[5.5rem] shrink-0 flex-col border-r border-white/[0.07] bg-[#0b0a09]/78 px-3 py-5 backdrop-blur-xl lg:flex xl:w-[16rem] xl:px-4">
-      <div className="w-10 overflow-hidden xl:w-full"><EidolonWordmark compact /></div>
-      <nav aria-label="Primary" className="my-auto space-y-2">
-        {destinations.map((item) => <NavigationButton active={active === item.id} badge={item.id === "inbox" ? inboxUnread : 0} icon={item.icon} key={item.id} label={item.label} onClick={() => onNavigate(item.id)} />)}
-      </nav>
-      <button className="flex min-h-12 items-center justify-center gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.02] p-1.5 text-left transition hover:border-white/[0.14] hover:bg-white/[0.04] xl:justify-start xl:p-2" onClick={onOpenLibrary} type="button">
-        <CompanionPortrait name={characterName} quiet size="small" theme={theme} />
-        <span className="hidden min-w-0 xl:block"><span className="block truncate text-sm text-[#d4c9bf]">{characterName}</span><span className="mt-0.5 block text-[0.65rem] text-[#817970]">Switch companion or chapter</span></span>
-      </button>
-    </aside>
+    <header className="hidden min-h-[3.75rem] shrink-0 items-center border-b border-[color:var(--color-border)] bg-[color:var(--color-canvas-deep)] px-8 lg:flex">
+      <div className="mx-auto flex w-full max-w-[var(--measure-wide)] items-center justify-between gap-8">
+        <EidolonWordmark compact />
+        <nav aria-label="Primary" className="flex items-stretch self-stretch">
+          {destinations.map((item) => (
+            <NavigationButton
+              active={active === item.id}
+              badge={item.id === "chronicle" ? inboxUnread : 0}
+              icon={item.icon}
+              key={item.id}
+              label={item.label}
+              onClick={() => onNavigate(item.id)}
+            />
+          ))}
+        </nav>
+        <button className="flex min-h-11 min-w-0 items-center gap-2 rounded-[var(--radius-md)] px-2 text-left transition hover:bg-[color:var(--color-surface-quiet)]" onClick={onOpenLibrary} type="button">
+          <CompanionPortrait decorative name={characterName} quiet size="small" theme={theme} />
+          <span className="max-w-36 truncate text-xs text-[color:var(--color-text-soft)]">{characterName}</span>
+          <Icon className="h-3.5 w-3.5 text-[color:var(--color-text-faint)]" name="chevron-down" />
+        </button>
+      </div>
+    </header>
   );
 }
 
 function NavigationButton({ active, badge, icon, label, onClick }: { active: boolean; badge: number; icon: IconName; label: string; onClick: () => void }) {
-  return <button aria-current={active ? "page" : undefined} aria-label={badge > 0 ? `${label}, ${badge} unread` : label} className={`group relative flex min-h-12 w-full items-center justify-center gap-3 rounded-2xl px-3 transition xl:justify-start ${active ? "bg-[color:var(--color-accent)]/[0.11] text-[color:var(--color-accent-soft)]" : "text-[#817970] hover:bg-white/[0.04] hover:text-[#c1b6ab]"}`} onClick={onClick} title={label} type="button"><Icon className="h-[1.1rem] w-[1.1rem] shrink-0" name={icon} /><span className="hidden text-sm xl:block">{label}</span>{badge > 0 ? <span aria-hidden="true" className="absolute right-2 top-2 grid h-4 min-w-4 place-items-center rounded-full bg-[#bd8163] px-1 text-[0.56rem] font-semibold text-[#190f0b]">{badge > 9 ? "9+" : badge}</span> : null}{active ? <span className="absolute -left-3 h-6 w-0.5 rounded-full bg-[color:var(--color-accent)] xl:-left-4" /> : null}<span className="pointer-events-none absolute left-14 z-50 hidden whitespace-nowrap rounded-xl border border-white/[0.08] bg-[#171512] px-2.5 py-1.5 text-[0.68rem] text-[#c4b9ae] shadow-xl group-hover:block xl:hidden">{label}</span></button>;
+  return (
+    <button
+      aria-current={active ? "page" : undefined}
+      aria-label={badge > 0 ? `${label}, ${badge} unread letters` : label}
+      className={`relative flex min-h-11 items-center gap-2 border-b px-5 text-xs transition ${
+        active
+          ? "border-[color:var(--color-accent)] text-[color:var(--color-text)]"
+          : "border-transparent text-[color:var(--color-text-muted)] hover:text-[color:var(--color-text)]"
+      }`}
+      onClick={onClick}
+      type="button"
+    >
+      <Icon className="h-4 w-4" name={icon} />
+      <span>{label}</span>
+      {badge > 0 ? (
+        <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[color:var(--color-accent)]" />
+      ) : null}
+    </button>
+  );
+}
+
+function ChronicleNavigation({ active, inboxUnread, onNavigate }: { active: ChronicleSection; inboxUnread: number; onNavigate: (section: ChronicleSection) => void }) {
+  return (
+    <div className="sticky top-0 z-30 border-b border-[color:var(--color-border)] bg-[color:var(--color-canvas)] px-4 sm:px-8">
+      <nav aria-label="Chronicle sections" className="hide-scrollbar mx-auto flex max-w-[var(--measure-wide)] gap-1 overflow-x-auto">
+        {chronicleSections.map((section) => {
+          const unread = section.id === "letters" ? inboxUnread : 0;
+          return (
+            <button
+              aria-current={active === section.id ? "page" : undefined}
+              aria-label={unread > 0 ? `${section.label}, ${unread} unread` : section.label}
+              className={`relative flex min-h-12 shrink-0 items-center gap-2 border-b px-3 text-xs transition ${
+                active === section.id
+                  ? "border-[color:var(--color-accent)] text-[color:var(--color-text)]"
+                  : "border-transparent text-[color:var(--color-text-muted)] hover:text-[color:var(--color-text)]"
+              }`}
+              key={section.id}
+              onClick={() => onNavigate(section.id)}
+              type="button"
+            >
+              <Icon className="h-4 w-4" name={section.icon} />
+              {section.label}
+              {unread > 0 ? (
+                <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[color:var(--color-accent)]" />
+              ) : null}
+            </button>
+          );
+        })}
+      </nav>
+    </div>
+  );
+}
+
+function ThreadsChronicle({ characterName, threads, ...actions }: { characterName: string; threads: ContinuityThread[]; actionId: string | null; onDelete: (thread: ContinuityThread) => void; onReopen: (thread: ContinuityThread) => void; onResolve: (thread: ContinuityThread) => void; onReturn: (thread: ContinuityThread) => void }) {
+  return (
+    <div className="mx-auto w-full max-w-6xl px-5 pb-28 pt-8 sm:px-8 sm:pt-12 lg:px-12">
+      <PageHeading
+        description={`Plans, promises, rituals, repairs, and follow-ups you explicitly asked ${characterName} to carry forward.`}
+        eyebrow="Unfinished strands"
+        title="Threads"
+      />
+      <LivingThreadsStory characterName={characterName} threads={threads} {...actions} />
+    </div>
+  );
 }
 
 function MobileNavigation({ active, inboxUnread, onNavigate }: { active: AppView; inboxUnread: number; onNavigate: (view: AppView) => void }) {
-  return <nav aria-label="Primary" className="safe-area-nav fixed inset-x-2 bottom-1 z-50 grid grid-cols-6 rounded-[1.35rem] border border-white/[0.1] bg-[#11100e]/95 px-1 pt-1 shadow-[0_16px_55px_rgba(0,0,0,0.5)] backdrop-blur-2xl lg:hidden">{destinations.map((item) => { const unread = item.id === "inbox" ? inboxUnread : 0; return <button aria-current={active === item.id ? "page" : undefined} aria-label={unread > 0 ? `${item.label}, ${unread} unread` : item.label} className={`relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-xl text-[0.6rem] transition ${active === item.id ? "bg-white/[0.045] text-[color:var(--color-accent-soft)]" : "text-[#807870]"}`} key={item.id} onClick={() => onNavigate(item.id)} type="button"><Icon className="h-[1.05rem] w-[1.05rem]" name={item.icon} />{unread > 0 ? <span aria-hidden="true" className="absolute right-[22%] top-2 h-2 w-2 rounded-full bg-[#bd8163]" /> : null}<span className="truncate">{item.label}</span>{active === item.id ? <span className="absolute bottom-1 h-0.5 w-4 rounded-full bg-[color:var(--color-accent)]" /> : null}</button>; })}</nav>;
+  return (
+    <nav aria-label="Primary" className="safe-area-nav fixed inset-x-0 bottom-0 z-50 grid min-h-[var(--nav-height)] grid-cols-3 border-t border-[color:var(--color-border)] bg-[color:var(--color-canvas-deep)] px-2 lg:hidden">
+      {destinations.map((item) => {
+        const unread = item.id === "chronicle" ? inboxUnread : 0;
+        return (
+          <button
+            aria-current={active === item.id ? "page" : undefined}
+            aria-label={unread > 0 ? `${item.label}, ${unread} unread letters` : item.label}
+            className={`relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 text-[0.68rem] transition ${
+              active === item.id
+                ? "text-[color:var(--color-text)]"
+                : "text-[color:var(--color-text-muted)]"
+            }`}
+            key={item.id}
+            onClick={() => onNavigate(item.id)}
+            type="button"
+          >
+            <Icon className="h-[1.05rem] w-[1.05rem]" name={item.icon} />
+            {unread > 0 ? (
+              <span aria-hidden="true" className="absolute right-[30%] top-2 h-1.5 w-1.5 rounded-full bg-[color:var(--color-accent)]" />
+            ) : null}
+            <span className="truncate">{item.label}</span>
+            {active === item.id ? (
+              <span className="absolute top-0 h-px w-10 bg-[color:var(--color-accent)]" />
+            ) : null}
+          </button>
+        );
+      })}
+    </nav>
+  );
 }
 
 function SessionOpening() {
-  return <main className="eidolon-room relative flex min-h-[100svh] items-center justify-center overflow-hidden px-6 text-[#f3eee5]"><div aria-live="polite" className="relative z-10 text-center" role="status"><EidolonWordmark /><p className="mt-6 text-xs tracking-wide text-[#8a8178]">Opening your private space</p><span className="mx-auto mt-5 block h-px w-24 overflow-hidden bg-white/[0.08]"><span className="block h-full w-1/2 animate-pulse bg-[color:var(--color-accent)]" /></span></div></main>;
+  return <main className="eidolon-room relative flex min-h-[100svh] items-center justify-center overflow-hidden px-6 text-[color:var(--color-text)]"><div aria-live="polite" className="relative z-10 text-center" role="status"><EidolonWordmark /><p className="mt-6 text-xs tracking-wide text-[color:var(--color-text-muted)]">Opening your private space</p><span className="mx-auto mt-5 block h-px w-24 overflow-hidden bg-[color:var(--color-border)]"><span className="block h-full w-1/2 animate-pulse bg-[color:var(--color-accent)]" /></span></div></main>;
 }
 
 function relationshipLabel(phase: string): string {
   const labels: Record<string, string> = { "new connection": "You’ve only just met", "warming up": "You’re finding a rhythm", "trusted warmth": "Trust is taking root", "close bond": "A deeply familiar presence", "repair arc": "A little tenderness is needed" };
   return labels[phase] ?? "Here with you";
+}
+
+function scrollViewKey(view: AppView, chronicleSection: ChronicleSection): ScrollView {
+  return view === "chronicle" ? `chronicle:${chronicleSection}` : view;
 }

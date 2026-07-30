@@ -64,6 +64,7 @@ jobs:
           if [ -f apps/web/package.json ]; then
             cd apps/web
             npm ci
+            npx playwright install --with-deps chromium
           fi
       - name: Run frontend checks
         env:
@@ -74,4 +75,5 @@ jobs:
             npm run lint
             npm run typecheck
             npm run build
+            npm run test:browser
           fi

@@ -1,6 +1,36 @@
 import type { Metadata, Viewport } from "next";
+import localFont from "next/font/local";
 
 import "./globals.css";
+
+const newsreader = localFont({
+  src: "./fonts/newsreader-variable.woff2",
+  display: "swap",
+  variable: "--font-newsreader",
+  weight: "200 800"
+});
+
+const manrope = localFont({
+  src: [
+    {
+      path: "./fonts/manrope-regular.woff2",
+      weight: "400",
+      style: "normal"
+    },
+    {
+      path: "./fonts/manrope-medium.woff2",
+      weight: "500",
+      style: "normal"
+    },
+    {
+      path: "./fonts/manrope-semibold.woff2",
+      weight: "600",
+      style: "normal"
+    }
+  ],
+  display: "swap",
+  variable: "--font-manrope"
+});
 
 export const metadata: Metadata = {
   applicationName: "Eidolon",
@@ -46,7 +76,7 @@ export const viewport: Viewport = {
   viewportFit: "cover",
   interactiveWidget: "resizes-content",
   colorScheme: "dark",
-  themeColor: "#090908"
+  themeColor: "#100e0c"
 };
 
 export default function RootLayout({
@@ -56,7 +86,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body className={`${newsreader.variable} ${manrope.variable}`}>{children}</body>
     </html>
   );
 }

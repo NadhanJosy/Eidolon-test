@@ -52,7 +52,11 @@ events, and scheduled work.
 
 The frontend is a lightweight authenticated client. It owns:
 
-- responsive navigation and presentation
+- responsive presentation and the three-destination information architecture:
+  Conversation, Chronicle, and Settings; Chronicle contains Letters, Memories,
+  Moments, Relationship, and Threads
+- the Eidolon Nocturne token layer, local licensed display/body fonts, and
+  deterministic code-native companion sigils
 - unsaved form drafts
 - current-tab onboarding draft restoration and non-sensitive numeric scroll
   positions

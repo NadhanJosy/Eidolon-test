@@ -139,6 +139,7 @@ export function ChatSurface({
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const pinnedToLatestRef = useRef(true);
   const restoredConversationRef = useRef<string | null>(null);
+  const lastScrollPositionRef = useRef(0);
   const unreadSeenRef = useRef(false);
   const previousStreamPhaseRef = useRef<StreamPhase | null>(null);
   const [latestBelow, setLatestBelow] = useState(false);
@@ -191,13 +192,19 @@ export function ChatSurface({
       } else {
         scroller.scrollTop = scroller.scrollHeight;
       }
+      lastScrollPositionRef.current = scroller.scrollTop;
       pinnedToLatestRef.current = isNearLatest(scroller);
       setLatestBelow(!pinnedToLatestRef.current);
       restoredConversationRef.current = conversationId;
     });
     return () => {
       window.cancelAnimationFrame(frame);
-      if (activeScroller) saveScrollPosition(conversationId, activeScroller.scrollTop);
+      if (
+        activeScroller &&
+        restoredConversationRef.current === conversationId
+      ) {
+        saveScrollPosition(conversationId, lastScrollPositionRef.current);
+      }
     };
   }, [conversationId, loading]);
 
@@ -282,9 +289,15 @@ export function ChatSurface({
     const scroller = scrollRef.current;
     if (!scroller) return;
     const nearLatest = isNearLatest(scroller);
+    lastScrollPositionRef.current = scroller.scrollTop;
     pinnedToLatestRef.current = nearLatest;
     setLatestBelow(!nearLatest);
-    if (conversationId) saveScrollPosition(conversationId, scroller.scrollTop);
+    if (
+      conversationId &&
+      restoredConversationRef.current === conversationId
+    ) {
+      saveScrollPosition(conversationId, scroller.scrollTop);
+    }
     if (nearLatest && unreadMessageId && !unreadSeenRef.current) {
       unreadSeenRef.current = true;
       onUnreadSeen();
@@ -307,20 +320,20 @@ export function ChatSurface({
   return (
     <section className="relative flex h-full min-h-0 flex-col" aria-label={`Conversation with ${name}`}>
       <p aria-live="polite" className="sr-only" role="status">{streamAnnouncement}</p>
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-16 bg-gradient-to-b from-[#0b0a09] via-[#0b0a09]/70 to-transparent" />
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-12 bg-gradient-to-b from-[color:var(--color-canvas)] to-transparent" />
 
-      <div className="relative z-20 flex justify-center gap-2 px-4 pt-3">
+      <div className="relative z-20 mx-auto flex w-full max-w-[var(--measure-chat)] justify-center gap-2 px-4 pt-3">
         <button
           aria-controls="conversation-context"
           aria-expanded={contextOpen}
-          className="group flex min-h-11 max-w-[min(92vw,32rem)] items-center gap-2 rounded-full border border-white/[0.07] bg-[#13110f]/75 px-3 py-1.5 text-xs text-[#8d847a] shadow-lg shadow-black/10 backdrop-blur-xl transition hover:border-white/[0.13] hover:text-[#bdb2a7]"
+          className="group flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-[var(--radius-md)] border border-[color:var(--color-border)] bg-[color:var(--color-surface)] px-3 py-1.5 text-xs text-[color:var(--color-text-muted)] transition hover:border-[color:var(--color-border-strong)] hover:text-[color:var(--color-text)] sm:max-w-[32rem] sm:flex-none"
           onClick={() => {
             setThreadsOpen(false);
             setContextOpen((current) => !current);
           }}
           type="button"
         >
-          <Icon className="h-3.5 w-3.5 text-[#b98265]" name={privacyMode === "private" ? "lock" : "sparkles"} />
+          <Icon className="h-3.5 w-3.5 text-[color:var(--color-accent)]" name={privacyMode === "private" ? "lock" : "sparkles"} />
           <span className="truncate">
             {privacyMode === "private"
               ? "A private moment"
@@ -333,10 +346,10 @@ export function ChatSurface({
         <button
           aria-controls="living-threads-popover"
           aria-expanded={threadsOpen}
-          className={`group flex min-h-11 shrink-0 items-center gap-2 rounded-full border px-3 py-1.5 text-xs shadow-lg shadow-black/10 backdrop-blur-xl transition ${
+          className={`group flex min-h-11 shrink-0 items-center gap-2 rounded-[var(--radius-md)] border px-3 py-1.5 text-xs transition ${
             threadsOpen
-              ? "border-[#b98265]/28 bg-[#b98265]/[0.09] text-[#c9a08a]"
-              : "border-white/[0.07] bg-[#13110f]/75 text-[#8d847a] hover:border-white/[0.13] hover:text-[#bdb2a7]"
+              ? "border-[color:var(--color-accent)]/30 bg-[color:var(--color-surface-active)] text-[color:var(--color-accent-soft)]"
+              : "border-[color:var(--color-border)] bg-[color:var(--color-surface)] text-[color:var(--color-text-muted)] hover:border-[color:var(--color-border-strong)] hover:text-[color:var(--color-text)]"
           }`}
           onClick={() => {
             setContextOpen(false);
@@ -344,7 +357,7 @@ export function ChatSurface({
           }}
           type="button"
         >
-          <Icon className="h-3.5 w-3.5 text-[#b98265]" name="moon" />
+          <Icon className="h-3.5 w-3.5 text-[color:var(--color-accent)]" name="moon" />
           <span>{openThreadCount > 0 ? `${openThreadCount} unfolding` : "Clear horizon"}</span>
         </button>
       </div>
@@ -388,7 +401,7 @@ export function ChatSurface({
       ) : null}
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-8 pt-6 sm:px-8 lg:px-12" onScroll={handleScroll} ref={scrollRef} role="log" aria-live="off" aria-relevant="additions">
-        <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col justify-end">
+        <div className="mx-auto flex min-h-full w-full max-w-[var(--measure-chat)] flex-col justify-end">
           {loading ? (
             <ConversationSkeleton />
           ) : visibleMessages.length === 0 && !streamPhase ? (
@@ -442,7 +455,7 @@ export function ChatSurface({
 
       {latestBelow && !loading ? (
         <button
-          className="absolute bottom-[8.65rem] right-4 z-40 flex min-h-11 items-center gap-2 rounded-full border border-white/[0.12] bg-[#191613]/95 px-3.5 text-xs text-[#c7bbb0] shadow-[0_12px_35px_rgba(0,0,0,0.42)] backdrop-blur-xl transition hover:border-white/[0.22] hover:text-[#f0e7de] sm:right-7"
+          className="absolute bottom-[8.65rem] right-4 z-40 flex min-h-11 items-center gap-2 rounded-[var(--radius-md)] border border-[color:var(--color-border-strong)] bg-[color:var(--color-surface-raised)] px-3.5 text-xs text-[color:var(--color-text-soft)] shadow-[var(--shadow-raised)] transition hover:text-[color:var(--color-text)] sm:right-7"
           onClick={jumpToLatest}
           type="button"
         >
@@ -451,19 +464,19 @@ export function ChatSurface({
         </button>
       ) : null}
 
-      <div className="safe-area-composer relative z-30 bg-gradient-to-t from-[#090908] via-[#090908] to-transparent px-3 pt-3 sm:px-6 sm:pt-5">
-        <div className="mx-auto w-full max-w-3xl">
+      <div className="safe-area-composer relative z-30 bg-gradient-to-t from-[color:var(--color-canvas)] via-[color:var(--color-canvas)] to-transparent px-3 pt-3 sm:px-6 sm:pt-5">
+        <div className="mx-auto w-full max-w-[var(--measure-chat)]">
           <Feedback error={error} notice={notice} />
 
           {!browserOnline ? (
-            <div className="mb-2 flex items-start gap-2 rounded-2xl border border-white/[0.09] bg-[#171512]/95 px-4 py-3 text-xs leading-5 text-[#a89d92]" role="status">
-              <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#b98d75]" name="clock" />
+            <div className="mb-2 flex items-start gap-2 rounded-[var(--radius-md)] border border-[color:var(--color-border)] bg-[var(--color-surface)]/95 px-4 py-3 text-xs leading-5 text-[var(--color-text-muted)]" role="status">
+              <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--color-accent-soft)]" name="clock" />
               <span>You’re offline. Keep writing—your draft stays here, and sending returns with the connection.</span>
             </div>
           ) : null}
 
           {privateTurn || privacyMode === "private" ? (
-            <div className="mb-2 flex items-center justify-center gap-2 text-[0.68rem] text-[#92867c]">
+            <div className="mb-2 flex items-center justify-center gap-2 text-[0.68rem] text-[var(--color-text-muted)]">
               <Icon className="h-3.5 w-3.5" name="lock" />
               <span>
                 {privacyMode === "private"
@@ -473,10 +486,10 @@ export function ChatSurface({
             </div>
           ) : null}
 
-          <form className="relative rounded-[1.6rem] border border-white/[0.13] bg-[#171512]/95 p-2 shadow-[0_18px_60px_rgba(0,0,0,0.4),inset_0_1px_rgba(255,255,255,0.025)] backdrop-blur-2xl transition focus-within:border-[#b98265]/35" onSubmit={onSubmit}>
+          <form className="relative rounded-[var(--radius-lg)] border border-[color:var(--color-border-strong)] bg-[color:var(--color-surface-raised)] p-2 shadow-[var(--shadow-raised)] transition focus-within:border-[color:var(--color-accent)]/45" onSubmit={onSubmit}>
             <textarea
               aria-label={editingMessageId ? "Revise your message" : `Message ${name}`}
-              className="block max-h-40 min-h-[3rem] w-full resize-none overflow-y-auto bg-transparent px-3 pb-1 pt-2 text-[0.95rem] leading-6 text-[#eee7de] outline-none placeholder:text-[#686159] sm:px-4"
+              className="block max-h-40 min-h-[3rem] w-full resize-none overflow-y-auto bg-transparent px-3 pb-1 pt-2 text-[0.95rem] leading-6 text-[color:var(--color-text)] outline-none placeholder:text-[color:var(--color-text-faint)] sm:px-4"
               disabled={sending || busy}
               maxLength={6000}
               onChange={(event) => setDraft(event.target.value)}
@@ -498,11 +511,11 @@ export function ChatSurface({
                   onClick={() => setToolsOpen((current) => !current)}
                 />
                 {contentMode === "adult" ? (
-                  <span className="ml-1 rounded-full border border-[#b98265]/20 bg-[#b98265]/[0.06] px-2 py-1 text-[0.65rem] text-[#b9937f]">consent mode</span>
+                  <span className="ml-1 rounded-full border border-[var(--color-accent)]/20 bg-[var(--color-accent)]/[0.06] px-2 py-1 text-[0.65rem] text-[var(--color-accent-soft)]">consent mode</span>
                 ) : null}
 
                 {toolsOpen ? (
-                  <div aria-label="Conversation actions" className="glass-surface absolute bottom-12 left-0 z-50 w-64 rounded-2xl p-2 shadow-veil" id="composer-actions">
+                  <div aria-label="Conversation actions" className="glass-surface absolute bottom-12 left-0 z-50 w-64 rounded-[var(--radius-md)] p-2 shadow-veil" id="composer-actions">
                     <ComposerAction
                       detail="Keep this single exchange outside memory"
                       icon="lock"
@@ -527,11 +540,11 @@ export function ChatSurface({
 
               <div className="flex items-center gap-2">
                 {editingMessageId ? (
-                  <button className="min-h-11 px-2 text-xs text-[#9f958b] hover:text-[#e8ded4]" onClick={onCancelEdit} type="button">Cancel edit</button>
+                  <button className="min-h-11 px-2 text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text)]" onClick={onCancelEdit} type="button">Cancel edit</button>
                 ) : null}
                 <button
                   aria-label={sending ? "Stop response" : editingMessageId ? "Save revised message" : "Send message"}
-                  className={`grid h-11 w-11 place-items-center rounded-full transition disabled:cursor-not-allowed disabled:bg-[#3c3732] disabled:text-[#777069] ${sending ? "bg-[#8f5d47] text-[#f5e6dc] hover:bg-[#a86c52]" : "bg-[#e7dbcf] text-[#281b16] hover:bg-[#f5ede5]"}`}
+                  className={`grid h-11 w-11 place-items-center rounded-[var(--radius-md)] transition disabled:cursor-not-allowed disabled:bg-[color:var(--color-surface-hover)] disabled:text-[color:var(--color-text-faint)] ${sending ? "bg-[color:var(--color-accent-deep)] text-[color:var(--color-text)] hover:bg-[color:var(--color-accent)]" : "bg-[color:var(--color-text)] text-[color:var(--color-accent-ink)] hover:bg-[color:var(--color-text-strong)]"}`}
                   disabled={!sending && (!browserOnline || busy || !draft.trim())}
                   onClick={sending ? onStop : undefined}
                   type={sending ? "button" : "submit"}
@@ -541,7 +554,7 @@ export function ChatSurface({
               </div>
             </div>
           </form>
-          <p className="keyboard-hint mt-2 text-center text-[0.62rem] text-[#756e67]">
+          <p className="keyboard-hint mt-2 text-center text-[0.62rem] text-[var(--color-text-faint)]">
             Enter to send · Shift + Enter for a new line
           </p>
         </div>
@@ -569,17 +582,17 @@ function FirstConversation({
   return (
     <div className="flex min-h-[34rem] flex-col items-center justify-center py-12 text-center reveal-up">
       <CompanionPortrait name={characterName} size="large" theme={theme} />
-      <p className="mt-8 text-xs uppercase tracking-[0.2em] text-[#887d73]">Your first moment</p>
-      <h2 className="mt-4 max-w-xl font-eidolon-display text-3xl leading-[1.2] text-[#eee5da] sm:text-4xl">
+      <p className="mt-8 eidolon-eyebrow">Your first moment</p>
+      <h2 className="mt-4 max-w-xl font-eidolon-display text-3xl leading-[1.2] text-[color:var(--color-text)] sm:text-4xl">
         “{greeting}”
       </h2>
-      <p className="mt-5 max-w-md text-sm leading-6 text-[#8f867d]">
+      <p className="mt-5 max-w-md text-sm leading-6 text-[color:var(--color-text-muted)]">
         There is no history to perform here. Start with what feels true, and let the rest grow slowly.
       </p>
-      <div className="mt-8 flex max-w-2xl flex-wrap justify-center gap-2">
+      <div className="mt-8 grid w-full max-w-xl border-y border-[color:var(--color-border)] sm:grid-cols-3">
         {prompts.map((prompt) => (
           <button
-            className="min-h-11 rounded-full border border-white/[0.09] bg-white/[0.025] px-4 py-2 text-xs text-[#aaa096] transition hover:border-[#b98265]/30 hover:bg-[#b98265]/[0.06] hover:text-[#d9c9bc]"
+            className="min-h-14 border-b border-[color:var(--color-border)] px-4 py-2 text-xs leading-5 text-[color:var(--color-text-muted)] transition last:border-b-0 hover:bg-[color:var(--color-surface-hover)] hover:text-[color:var(--color-text)] sm:border-b-0 sm:border-r sm:last:border-r-0"
             key={prompt}
             onClick={() => onChoosePrompt(prompt)}
             type="button"
@@ -597,18 +610,18 @@ function ConversationSkeleton() {
     <div aria-busy="true" className="w-full space-y-9 py-10" role="status">
       <span className="sr-only">Opening this conversation</span>
       <div className="mr-auto w-[72%] space-y-3">
-        <span className="block h-3 w-24 animate-pulse rounded-full bg-white/[0.055]" />
-        <span className="block h-4 w-full animate-pulse rounded-full bg-white/[0.07]" />
-        <span className="block h-4 w-[84%] animate-pulse rounded-full bg-white/[0.055]" />
+        <span className="block h-3 w-24 animate-pulse rounded-full bg-[color:var(--color-surface-hover)]" />
+        <span className="block h-4 w-full animate-pulse rounded-full bg-[color:var(--color-surface-hover)]" />
+        <span className="block h-4 w-[84%] animate-pulse rounded-full bg-[color:var(--color-surface-hover)]" />
       </div>
-      <div className="ml-auto w-[58%] rounded-[1.35rem] rounded-br-md bg-white/[0.035] p-5">
-        <span className="block h-3 w-full animate-pulse rounded-full bg-white/[0.08]" />
-        <span className="mt-3 block h-3 w-[68%] animate-pulse rounded-full bg-white/[0.06]" />
+      <div className="ml-auto w-[58%] rounded-[var(--radius-lg)] rounded-br-md bg-[color:var(--color-surface-quiet)] p-5">
+        <span className="block h-3 w-full animate-pulse rounded-full bg-[color:var(--color-surface-hover)]" />
+        <span className="mt-3 block h-3 w-[68%] animate-pulse rounded-full bg-[color:var(--color-surface-hover)]" />
       </div>
       <div className="mr-auto w-[80%] space-y-3">
-        <span className="block h-4 w-full animate-pulse rounded-full bg-white/[0.07]" />
-        <span className="block h-4 w-[91%] animate-pulse rounded-full bg-white/[0.055]" />
-        <span className="block h-4 w-[63%] animate-pulse rounded-full bg-white/[0.045]" />
+        <span className="block h-4 w-full animate-pulse rounded-full bg-[color:var(--color-surface-hover)]" />
+        <span className="block h-4 w-[91%] animate-pulse rounded-full bg-[color:var(--color-surface-hover)]" />
+        <span className="block h-4 w-[63%] animate-pulse rounded-full bg-[color:var(--color-surface-quiet)]" />
       </div>
     </div>
   );
@@ -643,10 +656,10 @@ function MessageTurn({
 }) {
   if (message.role === "system") {
     return (
-      <div className="message-enter flex items-center justify-center gap-3 py-2 text-center text-[0.68rem] text-[#706961]">
-        <span className="h-px w-8 bg-white/[0.08]" />
+      <div className="message-enter flex items-center justify-center gap-3 py-2 text-center text-[0.68rem] text-[var(--color-text-faint)]">
+        <span className="h-px w-8 bg-[color:var(--color-surface-hover)]" />
         <span>{humanSystemEvent(message)}</span>
-        <span className="h-px w-8 bg-white/[0.08]" />
+        <span className="h-px w-8 bg-[color:var(--color-surface-hover)]" />
       </div>
     );
   }
@@ -654,20 +667,20 @@ function MessageTurn({
   const proactive = message.metadata_json.proactive === true;
   return (
     <article
-      className={`message-enter group outline-none ${fromUser ? "ml-auto max-w-[88%] sm:max-w-[78%]" : "mr-auto w-full max-w-[92%] sm:max-w-[88%]"}`}
+      className={`message-enter group outline-none ${fromUser ? "ml-auto max-w-[92%] sm:max-w-[76%]" : "mr-auto w-full max-w-[94%]"}`}
       id={`message-${message.id}`}
       tabIndex={-1}
     >
       {showDate ? (
-        <p className="mb-8 text-center text-[0.65rem] uppercase tracking-[0.16em] text-[#625d57]">{formatDay(message.created_at)}</p>
+        <p className="mb-8 text-center text-[0.65rem] uppercase tracking-[0.16em] text-[var(--color-text-faint)]">{formatDay(message.created_at)}</p>
       ) : null}
       {proactive ? (
-        <p className="mb-2 flex items-center gap-2 text-[0.67rem] uppercase tracking-[0.14em] text-[#9b7968]"><Icon className="h-3.5 w-3.5" name="moon" /> {message.metadata_json.initiative_kind === "reminder" ? "A reminder you asked for" : `Companion note${message.metadata_json.proactive_origin ? ` · ${message.metadata_json.proactive_origin.replaceAll("_", " ")}` : ""}`}</p>
+        <p className="mb-2 flex items-center gap-2 text-[0.67rem] uppercase tracking-[0.14em] text-[var(--color-accent)]"><Icon className="h-3.5 w-3.5" name="moon" /> {message.metadata_json.initiative_kind === "reminder" ? "A reminder you asked for" : `Companion note${message.metadata_json.proactive_origin ? ` · ${message.metadata_json.proactive_origin.replaceAll("_", " ")}` : ""}`}</p>
       ) : null}
-      <div className={fromUser ? "rounded-[1.35rem] rounded-br-md bg-[#28231f] px-4 py-3 text-[0.96rem] leading-7 text-[#e7ded4] shadow-sm shadow-black/20 sm:px-5" : "pr-2 font-eidolon-display text-[1.12rem] leading-8 text-[#e4dbd1] sm:text-[1.18rem]"}>
+      <div className={fromUser ? "border-r-2 border-[color:var(--color-accent)] bg-[color:var(--color-surface-quiet)] px-4 py-3 text-[0.95rem] leading-7 text-[color:var(--color-text-soft)] sm:px-5" : "pr-2 font-eidolon-display text-[1.14rem] leading-[1.72] text-[color:var(--color-text)] sm:text-[1.22rem]"}>
         <MessageContent content={message.content} />
       </div>
-      <div className={`mt-2 flex min-h-7 items-center gap-1 text-[#716a63] transition sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 ${fromUser ? "justify-end" : "justify-start"}`}>
+      <div className={`mt-2 flex min-h-7 items-center gap-1 text-[var(--color-text-faint)] transition sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 ${fromUser ? "justify-end" : "justify-start"}`}>
         <span className="mr-1 text-[0.62rem]">{formatTime(message.created_at)}</span>
         {fromUser && isLatestUser ? (
           <MiniAction icon="edit" label={editing ? "Cancel revision" : "Revise message"} onClick={() => editing ? onCancelEdit() : onEdit(message)} />
@@ -685,7 +698,7 @@ function MessageTurn({
         <MiniAction icon="trash" label="Remove this message" onClick={() => onDelete(message)} />
       </div>
       {remembered ? (
-        <p className={`mt-1 flex items-center gap-1.5 text-[0.65rem] text-[#9e7c69] ${fromUser ? "justify-end" : ""}`}><Icon className="h-3 w-3" name="bookmark" /> Held close</p>
+        <p className={`mt-1 flex items-center gap-1.5 text-[0.65rem] text-[var(--color-accent-soft)] ${fromUser ? "justify-end" : ""}`}><Icon className="h-3 w-3" name="bookmark" /> Held close</p>
       ) : null}
       {!fromUser ? (
         <ContinuityMark receipt={message.metadata_json.continuity_receipt} />
@@ -699,12 +712,12 @@ function StreamingTurn({ characterName, content, phase }: { characterName: strin
   return (
     <article aria-live="off" className="message-enter mr-auto w-full max-w-[92%] pr-2" aria-label={`${characterName} is responding`}>
       {waiting ? (
-        <div className="flex items-center gap-3 text-sm text-[#8c8278]">
+        <div className="flex items-center gap-3 text-sm text-[var(--color-text-muted)]">
           <span>{phase === "connecting" ? `${characterName} is here` : `${characterName} is thinking`}</span>
           <TypingMark />
         </div>
       ) : (
-        <div className="font-eidolon-display text-[1.12rem] leading-8 text-[#e4dbd1] sm:text-[1.18rem]"><MessageContent content={content} streaming /></div>
+        <div className="font-eidolon-display text-[1.14rem] leading-[1.72] text-[color:var(--color-text)] sm:text-[1.22rem]"><MessageContent content={content} streaming /></div>
       )}
     </article>
   );
@@ -716,10 +729,10 @@ function PendingUserTurn({ content }: { content: string }) {
       aria-label="Your message is being accepted"
       className="message-enter ml-auto w-full max-w-[88%] pl-5 text-right opacity-75"
     >
-      <p className="whitespace-pre-wrap text-[0.96rem] leading-7 text-[#d6cec6]">
+      <p className="whitespace-pre-wrap text-[0.96rem] leading-7 text-[var(--color-text-soft)]">
         {content}
       </p>
-      <p className="mt-1 text-[0.62rem] uppercase tracking-[0.12em] text-[#6f6760]">
+      <p className="mt-1 text-[0.62rem] uppercase tracking-[0.12em] text-[var(--color-text-faint)]">
         Sending
       </p>
     </article>
@@ -734,19 +747,19 @@ function FailedTurn({
   onRetry: () => void;
 }) {
   return (
-    <div className="message-enter mr-auto w-full max-w-[92%] rounded-2xl border border-[#b98265]/20 bg-[#b98265]/[0.055] px-4 py-3 text-sm text-[#b9aaa0]">
+    <div className="message-enter mr-auto w-full max-w-[92%] rounded-[var(--radius-md)] border border-[var(--color-accent)]/20 bg-[var(--color-accent)]/[0.055] px-4 py-3 text-sm text-[var(--color-text-soft)]">
       <p>{failure.detail}</p>
       <div className="mt-3 flex items-center gap-3">
         {failure.retryable ? (
           <button
-            className="min-h-11 rounded-full border border-[#b98265]/30 px-3 py-1.5 text-xs text-[#d9b7a5] transition hover:bg-[#b98265]/10"
+            className="min-h-11 rounded-[var(--radius-md)] border border-[var(--color-accent)]/30 px-3 py-1.5 text-xs text-[var(--color-accent-soft)] transition hover:bg-[var(--color-accent)]/10"
             onClick={onRetry}
             type="button"
           >
             Retry response
           </button>
         ) : null}
-        <span className="text-[0.68rem] text-[#766c65]">
+        <span className="text-[0.68rem] text-[var(--color-text-faint)]">
           Your message is still saved.
         </span>
       </div>
@@ -767,9 +780,9 @@ function TypingMark() {
 function UnreadDivider() {
   return (
     <div className="flex items-center gap-3 py-2" data-unread-divider role="separator">
-      <span className="h-px flex-1 bg-gradient-to-r from-transparent to-[color:var(--color-accent)]/35" />
+      <span className="h-px flex-1 bg-[color:var(--color-border-strong)]" />
       <span className="text-[0.63rem] font-medium uppercase tracking-[0.16em] text-[color:var(--color-accent-soft)]">New since you were here</span>
-      <span className="h-px flex-1 bg-gradient-to-l from-transparent to-[color:var(--color-accent)]/35" />
+      <span className="h-px flex-1 bg-[color:var(--color-border-strong)]" />
     </div>
   );
 }
@@ -780,8 +793,8 @@ function ContinuityMark({ receipt }: { receipt: ContinuityReceipt | undefined })
   }
   if (receipt.state === "pending") {
     return (
-      <p className="continuity-listening mt-1.5 flex items-center gap-2 text-[0.65rem] text-[#806f63]">
-        <span aria-hidden="true" className="h-1 w-1 rounded-full bg-[#b98265]" />
+      <p className="continuity-listening mt-1.5 flex items-center gap-2 text-[0.65rem] text-[var(--color-text-muted)]">
+        <span aria-hidden="true" className="h-1 w-1 rounded-full bg-[var(--color-accent)]" />
         Listening for what lasts
       </p>
     );
@@ -798,7 +811,7 @@ function ContinuityMark({ receipt }: { receipt: ContinuityReceipt | undefined })
     receipt.change_labels.includes("relationship") ? "The rhythm between you shifted" : null
   ].filter((value): value is string => value !== null);
   return (
-    <p className="mt-1.5 flex items-center gap-1.5 text-[0.65rem] text-[#947767]">
+    <p className="mt-1.5 flex items-center gap-1.5 text-[0.65rem] text-[var(--color-accent)]">
       <Icon className="h-3 w-3" name="sparkles" />
       {phrases.slice(0, 2).join(" · ")}
     </p>
@@ -809,7 +822,7 @@ function MiniAction({ icon, label, active = false, disabled = false, onClick }: 
   return (
     <button
       aria-label={label}
-      className={`grid h-11 w-11 place-items-center rounded-full transition hover:bg-white/[0.06] hover:text-[#d2c5b8] disabled:cursor-default ${active ? "text-[#b98265]" : ""}`}
+      className={`grid h-11 w-11 place-items-center rounded-full transition hover:bg-[color:var(--color-surface-hover)] hover:text-[var(--color-text-soft)] disabled:cursor-default ${active ? "text-[var(--color-accent)]" : ""}`}
       disabled={disabled}
       onClick={onClick}
       title={label}
@@ -820,9 +833,9 @@ function MiniAction({ icon, label, active = false, disabled = false, onClick }: 
 
 function ComposerAction({ icon, label, detail, onClick }: { icon: "bookmark" | "lock" | "moon"; label: string; detail: string; onClick: () => void }) {
   return (
-    <button className="flex min-h-11 w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left transition hover:bg-white/[0.055]" onClick={onClick} type="button">
-      <Icon className="mt-0.5 h-4 w-4 shrink-0 text-[#b98265]" name={icon} />
-      <span><span className="block text-sm text-[#d9cfc4]">{label}</span><span className="mt-0.5 block text-[0.68rem] leading-4 text-[#776f67]">{detail}</span></span>
+    <button className="flex min-h-11 w-full items-start gap-3 rounded-[var(--radius-sm)] px-3 py-2.5 text-left transition hover:bg-[color:var(--color-surface-hover)]" onClick={onClick} type="button">
+      <Icon className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-accent)]" name={icon} />
+      <span><span className="block text-sm text-[var(--color-text-soft)]">{label}</span><span className="mt-0.5 block text-[0.68rem] leading-4 text-[var(--color-text-faint)]">{detail}</span></span>
     </button>
   );
 }
@@ -857,26 +870,26 @@ function ConversationContext({
   onClose: () => void;
 }) {
   return (
-    <div className="absolute inset-x-3 top-14 z-50 mx-auto max-w-xl rounded-3xl glass-surface p-5 shadow-veil sm:inset-x-8 sm:p-6" id="conversation-context">
+    <div className="absolute inset-x-3 top-14 z-50 mx-auto max-w-xl rounded-[var(--radius-lg)] glass-surface p-5 shadow-veil sm:inset-x-8 sm:p-6" id="conversation-context">
       <div className="flex items-start justify-between gap-4">
-        <div><p className="text-xs uppercase tracking-[0.18em] text-[#8c8076]">This conversation</p><h2 className="mt-2 font-eidolon-display text-2xl">Set the feeling of the room</h2></div>
+        <div><p className="text-xs uppercase tracking-[0.18em] text-[var(--color-text-muted)]">This conversation</p><h2 className="mt-2 font-eidolon-display text-2xl">Set the feeling of the room</h2></div>
         <IconButton icon="close" label="Close conversation options" onClick={onClose} />
       </div>
       <div className="mt-6 space-y-5">
-        <label className="block text-sm text-[#cfc4b8]">A name for this chapter
+        <label className="block text-sm text-[var(--color-text-soft)]">A name for this chapter
           <div className="mt-2 flex gap-2"><input className={fieldClass} maxLength={200} onChange={(event) => setEditableTitle(event.target.value)} value={editableTitle} /><QuietButton disabled={busy} onClick={onSaveTitle}>Save</QuietButton></div>
         </label>
-        <label className="block text-sm text-[#cfc4b8]">Shared setting
+        <label className="block text-sm text-[var(--color-text-soft)]">Shared setting
           <textarea className={`${fieldClass} mt-2 min-h-24 resize-none`} maxLength={1200} onChange={(event) => setScenarioDraft(event.target.value)} placeholder={characterScenario || "A quiet place, a particular hour, the feeling between you…"} value={scenarioDraft} />
         </label>
         <div className="flex flex-wrap gap-2">
           <PrimaryButton disabled={busy || !scenarioDraft.trim()} onClick={onSaveScenario}>Set this scene</PrimaryButton>
           {scenarioMode === "custom" ? <QuietButton disabled={busy} onClick={onResetScenario}>Return to your usual place</QuietButton> : null}
         </div>
-        <div className="border-t border-white/[0.08] pt-4">
+        <div className="border-t border-[color:var(--color-border)] pt-4">
           <button className="flex min-h-11 w-full items-center justify-between gap-4 text-left" disabled={busy} onClick={() => onSetPrivacyMode(privacyMode === "private" ? "normal" : "private")} type="button">
-            <span><span className="block text-sm text-[#d9cfc4]">Keep this conversation separate</span><span className="mt-1 block text-xs leading-5 text-[#7e766e]">Messages remain in your history, but won’t shape memory, moments, or the relationship.</span></span>
-            <span className={`relative h-6 w-11 shrink-0 rounded-full border transition ${privacyMode === "private" ? "border-[#b98265]/60 bg-[#8f5d47]" : "border-white/[0.12] bg-white/[0.07]"}`}><span className={`absolute left-1 top-1 h-4 w-4 rounded-full transition ${privacyMode === "private" ? "translate-x-5 bg-[#f4e6dc]" : "bg-[#a49a8f]"}`} /></span>
+            <span><span className="block text-sm text-[var(--color-text-soft)]">Keep this conversation separate</span><span className="mt-1 block text-xs leading-5 text-[var(--color-text-faint)]">Messages remain in your history, but won’t shape memory, moments, or the relationship.</span></span>
+            <span className={`relative h-6 w-11 shrink-0 rounded-full border transition ${privacyMode === "private" ? "border-[var(--color-accent)]/60 bg-[var(--color-accent)]" : "border-[color:var(--color-border)] bg-[color:var(--color-surface-hover)]"}`}><span className={`absolute left-1 top-1 h-4 w-4 rounded-full transition ${privacyMode === "private" ? "translate-x-5 bg-[var(--color-text-strong)]" : "bg-[var(--color-text-muted)]"}`} /></span>
           </button>
         </div>
       </div>

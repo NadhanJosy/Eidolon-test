@@ -116,25 +116,25 @@ export function ProactiveInbox({
     <section className="mx-auto w-full max-w-4xl px-5 py-8 sm:px-8 sm:py-12">
       <div className="flex items-end justify-between gap-4">
         <div>
-          <p className="text-[0.68rem] uppercase tracking-[0.2em] text-[#9b7968]">Presence</p>
-          <h1 className="mt-2 font-eidolon-display text-3xl text-[#eadfd4]">Notes from {characterName}</h1>
-          <p className="mt-3 max-w-2xl text-sm leading-6 text-[#8d8379]">
-            Companion-initiated notes and reminders arrive here first. Conversation details never
-            appear in an external notification preview.
+          <p className="eidolon-eyebrow">Private correspondence</p>
+          <h1 className="mt-2 font-eidolon-display text-4xl text-[var(--color-text)]">Letters</h1>
+          <p className="mt-3 max-w-2xl text-sm leading-6 text-[var(--color-text-muted)]">
+            Restrained notes from {characterName} and reminders you requested. Conversation
+            details never appear in an external notification preview.
           </p>
         </div>
-        <button className="rounded-xl border border-white/[0.09] px-3 py-2 text-xs text-[#a79b90] transition hover:border-white/[0.18] hover:text-[#ded2c7]" onClick={() => void load()} type="button">
+        <button className="rounded-[var(--radius-sm)] border border-[color:var(--color-border)] px-3 py-2 text-xs text-[var(--color-text-muted)] transition hover:border-[color:var(--color-border-strong)] hover:text-[var(--color-text-soft)]" onClick={() => void load()} type="button">
           Refresh
         </button>
       </div>
 
-      {error ? <p className="mt-6 rounded-2xl border border-[#9f5d50]/30 bg-[#9f5d50]/10 p-4 text-sm text-[#d9a397]">{error}</p> : null}
-      {loading ? <p className="mt-12 text-sm text-[#797169]">Opening the inbox…</p> : null}
+      {error ? <p className="mt-6 rounded-[var(--radius-md)] border border-[var(--color-accent)]/30 bg-[var(--color-accent)]/10 p-4 text-sm text-[var(--color-danger-soft)]">{error}</p> : null}
+      {loading ? <p className="mt-12 text-sm text-[var(--color-text-faint)]">Opening the inbox…</p> : null}
       {!loading && items.length === 0 ? (
-        <div className="mt-10 rounded-[1.75rem] border border-white/[0.08] bg-white/[0.018] p-8 text-center">
-          <Icon className="mx-auto h-6 w-6 text-[#916f5e]" name="moon" />
-          <h2 className="mt-4 font-eidolon-display text-xl text-[#d9cec3]">Nothing waiting</h2>
-          <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#81786f]">
+        <div className="mt-10 border-y border-[color:var(--color-border)] bg-[color:var(--color-surface-quiet)] p-8 text-center">
+          <Icon className="mx-auto h-6 w-6 text-[var(--color-accent)]" name="moon" />
+          <h2 className="mt-4 font-eidolon-display text-xl text-[var(--color-text-soft)]">Nothing waiting</h2>
+          <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[var(--color-text-muted)]">
             Notes stay restrained: they need real context, a suitable time, and room under your
             frequency limits.
           </p>
@@ -146,26 +146,26 @@ export function ProactiveInbox({
           const unread = item.state === "delivered";
           const busy = actionId === item.id;
           return (
-            <article className={`rounded-[1.65rem] border p-5 sm:p-6 ${unread ? "border-[#a66e52]/30 bg-[#a66e52]/[0.07]" : "border-white/[0.08] bg-white/[0.018]"}`} key={item.id}>
+            <article className={`border-y p-5 sm:p-6 ${unread ? "border-[var(--color-accent)]/30 bg-[var(--color-surface-active)]" : "border-[color:var(--color-border)] bg-[color:var(--color-surface-quiet)]"}`} key={item.id}>
               <div className="flex items-start gap-4">
-                <span aria-hidden="true" className={`mt-1 h-2 w-2 shrink-0 rounded-full ${unread ? "bg-[#bd8163]" : "bg-white/[0.15]"}`} />
+                <span aria-hidden="true" className={`mt-1 h-2 w-2 shrink-0 rounded-full ${unread ? "bg-[var(--color-accent)]" : "bg-[color:var(--color-surface-hover)]"}`} />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                    <p className="text-[0.65rem] uppercase tracking-[0.15em] text-[#a17d6a]">
+                    <p className="text-[0.65rem] uppercase tracking-[0.15em] text-[var(--color-accent)]">
                       {unread ? <span className="sr-only">Unread. </span> : null}
                       {item.initiative_kind === "reminder" ? "Your reminder" : "Companion note"} · {humanCategory(item.candidate_type)}
                     </p>
-                    {item.delivered_at ? <time className="text-[0.65rem] text-[#70685f]" dateTime={item.delivered_at}>{new Date(item.delivered_at).toLocaleString()}</time> : null}
+                    {item.delivered_at ? <time className="text-[0.65rem] text-[var(--color-text-faint)]" dateTime={item.delivered_at}>{new Date(item.delivered_at).toLocaleString()}</time> : null}
                   </div>
-                  <p className="mt-3 font-eidolon-display text-lg leading-7 text-[#ded3c8]">
+                  <p className="mt-3 font-eidolon-display text-lg leading-7 text-[var(--color-text-soft)]">
                     {item.message_preview}
                   </p>
-                  <p className="mt-3 text-xs leading-5 text-[#82786f]">{item.rationale}</p>
+                  <p className="mt-3 text-xs leading-5 text-[var(--color-text-muted)]">{item.rationale}</p>
                   <div className="mt-5 flex flex-wrap gap-2">
-                    <button className="rounded-xl bg-[#a86f54] px-3.5 py-2 text-xs font-medium text-[#1b100c] transition hover:bg-[#bd8163] disabled:opacity-50" disabled={busy} onClick={() => void open(item)} type="button">Return to chat</button>
-                    <button className="rounded-xl border border-white/[0.09] px-3.5 py-2 text-xs text-[#9c9187] transition hover:border-white/[0.18] hover:text-[#d3c6ba] disabled:opacity-50" disabled={busy} onClick={() => void dismiss(item, null)} type="button">Dismiss</button>
-                    <button className="rounded-xl border border-white/[0.09] px-3.5 py-2 text-xs text-[#9c9187] transition hover:border-white/[0.18] hover:text-[#d3c6ba] disabled:opacity-50" disabled={busy} onClick={() => void dismiss(item, "irrelevant")} type="button">Not relevant</button>
-                    <button className="rounded-xl border border-white/[0.09] px-3.5 py-2 text-xs text-[#9c9187] transition hover:border-white/[0.18] hover:text-[#d3c6ba] disabled:opacity-50" disabled={busy} onClick={() => void dismiss(item, "mute_similar")} type="button">Mute similar</button>
+                    <button className="rounded-[var(--radius-sm)] bg-[var(--color-accent)] px-3.5 py-2 text-xs font-medium text-[var(--color-surface)] transition hover:bg-[var(--color-accent)] disabled:opacity-50" disabled={busy} onClick={() => void open(item)} type="button">Return to chat</button>
+                    <button className="rounded-[var(--radius-sm)] border border-[color:var(--color-border)] px-3.5 py-2 text-xs text-[var(--color-text-muted)] transition hover:border-[color:var(--color-border-strong)] hover:text-[var(--color-text-soft)] disabled:opacity-50" disabled={busy} onClick={() => void dismiss(item, null)} type="button">Dismiss</button>
+                    <button className="rounded-[var(--radius-sm)] border border-[color:var(--color-border)] px-3.5 py-2 text-xs text-[var(--color-text-muted)] transition hover:border-[color:var(--color-border-strong)] hover:text-[var(--color-text-soft)] disabled:opacity-50" disabled={busy} onClick={() => void dismiss(item, "irrelevant")} type="button">Not relevant</button>
+                    <button className="rounded-[var(--radius-sm)] border border-[color:var(--color-border)] px-3.5 py-2 text-xs text-[var(--color-text-muted)] transition hover:border-[color:var(--color-border-strong)] hover:text-[var(--color-text-soft)] disabled:opacity-50" disabled={busy} onClick={() => void dismiss(item, "mute_similar")} type="button">Mute similar</button>
                   </div>
                 </div>
               </div>

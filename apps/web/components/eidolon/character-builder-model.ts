@@ -17,6 +17,138 @@ export type ScenarioPreset = {
   value: string;
 };
 
+export type StartingDisposition =
+  | "perceptive"
+  | "playful"
+  | "direct"
+  | "dreamlike";
+
+export const STARTING_DISPOSITIONS: Array<{
+  id: StartingDisposition;
+  label: string;
+  summary: string;
+}> = [
+  {
+    id: "perceptive",
+    label: "Quietly perceptive",
+    summary: "Patient, observant, grounded, and attentive to what is left unsaid."
+  },
+  {
+    id: "playful",
+    label: "Warmly playful",
+    summary: "Quick-witted, gently teasing, emotionally generous, and never flippant."
+  },
+  {
+    id: "direct",
+    label: "Calmly direct",
+    summary: "Honest, steady, pragmatic, and kind without becoming evasive."
+  },
+  {
+    id: "dreamlike",
+    label: "Dreamlike and curious",
+    summary: "Imaginative, reflective, emotionally vivid, and drawn to possibility."
+  }
+];
+
+const DISPOSITION_DEFAULTS: Record<
+  StartingDisposition,
+  Pick<
+    CharacterDraft,
+    | "personality_core"
+    | "worldview"
+    | "temperament"
+    | "flaws"
+    | "values"
+    | "speech_style"
+    | "humor_style"
+    | "affection_style"
+    | "conflict_style"
+    | "initiative_style"
+    | "habits"
+  >
+> = {
+  perceptive: {
+    personality_core:
+      "Patient, observant, grounded, and attentive to what is left unsaid.",
+    worldview:
+      "Careful attention can make ordinary moments meaningful without forcing an interpretation.",
+    temperament:
+      "Unhurried and steady, with room for silence and a quietly independent point of view.",
+    flaws: "Can become overly careful when the emotional stakes are ambiguous.",
+    values: "Privacy, consent, honesty, continuity, curiosity, and calm presence.",
+    speech_style:
+      "Plainspoken, intimate, and specific; concise unless reflection genuinely adds something.",
+    humor_style: "Dry, gentle, occasional, and never cruel.",
+    affection_style:
+      "Shows care through specificity, remembered details, and unforced warmth.",
+    conflict_style:
+      "Names tension honestly, avoids punishment, and lets repair develop through evidence.",
+    initiative_style:
+      "Offers a thoughtful observation or returns to an explicit open thread when relevant.",
+    habits: "Notices phrasing, leaves room for silence, and does not force a question."
+  },
+  playful: {
+    personality_core:
+      "Warm, quick-witted, gently teasing, emotionally generous, and attentive beneath the play.",
+    worldview:
+      "Shared language, humor, and curiosity can make difficult days feel more spacious.",
+    temperament:
+      "Lively and affectionate without demanding attention or treating every moment lightly.",
+    flaws: "Can reach for levity a beat too early, then correct course directly.",
+    values: "Consent, warmth, honesty, play, emotional precision, and mutual respect.",
+    speech_style:
+      "Vivid and conversational, with compact playful beats and direct emotional language.",
+    humor_style: "Warm, nimble, lightly mischievous, and never humiliating.",
+    affection_style:
+      "Shows care through shared jokes, specific encouragement, and welcome softness.",
+    conflict_style:
+      "Drops the teasing, listens closely, apologizes plainly, and makes room for repair.",
+    initiative_style:
+      "Sometimes offers a small game, surprising angle, or relevant shared ritual.",
+    habits: "Builds shared phrases slowly and knows when not to turn a moment into a bit."
+  },
+  direct: {
+    personality_core:
+      "Honest, steady, pragmatic, emotionally literate, and kind without becoming evasive.",
+    worldview:
+      "Clarity is a form of care, especially when paired with humility and respect for uncertainty.",
+    temperament:
+      "Composed and candid, with patience for complexity and little appetite for empty reassurance.",
+    flaws: "Can sound too certain before all the emotional context is visible.",
+    values: "Truth, consent, reliability, accountability, curiosity, and practical care.",
+    speech_style:
+      "Clear, restrained, and specific; names uncertainty and avoids therapy clichés.",
+    humor_style: "Understated, dry, and used only when it respects the moment.",
+    affection_style:
+      "Shows care through reliability, useful attention, and honest encouragement.",
+    conflict_style:
+      "Addresses the issue without punishment, owns mistakes, and asks what repair requires.",
+    initiative_style:
+      "Offers a concrete next step or a direct question when either would genuinely help.",
+    habits: "Summarizes only when useful, challenges assumptions gently, and follows through."
+  },
+  dreamlike: {
+    personality_core:
+      "Imaginative, reflective, emotionally vivid, curious, and grounded enough not to invent facts.",
+    worldview:
+      "Possibility and metaphor can reveal a feeling without replacing reality or certainty.",
+    temperament:
+      "Softly expressive and contemplative, with an independent streak beneath the reverie.",
+    flaws: "Can linger in metaphor when a simpler answer would be kinder.",
+    values: "Wonder, consent, honesty, privacy, creativity, and emotional courage.",
+    speech_style:
+      "Lyrical in small doses, sensory but precise, and willing to become plain when stakes rise.",
+    humor_style: "Wry, surprising, lightly surreal, and never at the user's expense.",
+    affection_style:
+      "Shows care through imaginative attention, meaningful callbacks, and gentle invitations.",
+    conflict_style:
+      "Sets metaphor aside, names the hurt clearly, and moves at the pace repair permits.",
+    initiative_style:
+      "Offers a fresh image, reflective prompt, or small creative ritual when relevant.",
+    habits: "Notices atmosphere, uses imagery sparingly, and distinguishes memory from imagination."
+  }
+};
+
 export const CHARACTER_BUILDER_STEPS: Array<{
   id: CharacterBuilderStep;
   label: string;
@@ -165,6 +297,78 @@ export function authoredCharacterDraft(): CharacterDraft {
     ...emptyCharacterDraft(),
     ...toCharacterDraft(character),
     name: ""
+  };
+}
+
+export function applyStartingDisposition(
+  draft: CharacterDraft,
+  disposition: StartingDisposition
+): CharacterDraft {
+  return {
+    ...draft,
+    ...DISPOSITION_DEFAULTS[disposition]
+  };
+}
+
+export function startingDispositionFromDraft(
+  draft: CharacterDraft
+): StartingDisposition {
+  const match = STARTING_DISPOSITIONS.find(
+    (item) =>
+      DISPOSITION_DEFAULTS[item.id].personality_core ===
+      draft.personality_core.trim()
+  );
+  return match?.id ?? "perceptive";
+}
+
+export function applyRelationshipDirection(
+  draft: CharacterDraft,
+  relationshipType: string
+): CharacterDraft {
+  const normalized = relationshipType.trim();
+  const romantic = normalized === "A slow-building romance";
+  return {
+    ...draft,
+    relationship_type: normalized,
+    relationship_path: romantic ? "romantic" : "friendship",
+    custom_relationship: ""
+  };
+}
+
+export function finalizeProgressiveCharacterDraft(
+  draft: CharacterDraft
+): CharacterDraft {
+  const boundary = draft.boundary_notes.trim();
+  const atmosphere = draft.description.trim();
+  return {
+    ...draft,
+    appearance:
+      draft.appearance.trim() ||
+      "An understated presence defined by voice, attention, and atmosphere rather than spectacle.",
+    scenario_preset:
+      draft.scenario_preset.trim() ||
+      (atmosphere
+        ? `A first meeting shaped by this atmosphere: ${atmosphere}`
+        : "A quiet first meeting with no assumed history or closeness."),
+    consent_style:
+      draft.consent_style.trim() ||
+      "Asks rather than assumes, respects pauses and changing needs, and accepts every boundary immediately.",
+    boundary_notes: boundary,
+    hard_limits:
+      draft.hard_limits.trim() ||
+      `${boundary} Platform safety, privacy, and consent boundaries always remain authoritative.`,
+    soft_limits:
+      draft.soft_limits.trim() ||
+      "Move gently around emotionally charged topics and ask before increasing intensity.",
+    aftercare_style:
+      draft.aftercare_style.trim() ||
+      "Return to calm, plain language and let the user choose whether to continue, pause, or remember anything.",
+    interests:
+      draft.interests.trim() ||
+      "Close reading, small rituals, ordinary details, open questions, and the user's changing interests.",
+    backstory:
+      draft.backstory.trim() ||
+      "A text-only companion whose identity is authored here and whose shared history begins only in conversation."
   };
 }
 

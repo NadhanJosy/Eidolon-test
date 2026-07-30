@@ -196,6 +196,10 @@ The combined target runs migrations, backend tests, Ruff checks, frontend lint,
 TypeScript checks, and the production frontend build. Automated tests exclude
 the opt-in live provider test.
 
+Deterministic browser journeys and visual baselines run separately with
+`cd apps/web && npm run test:browser`; CI runs them after the normal frontend
+checks.
+
 See [Operations](docs/OPERATIONS.md) for individual commands, container checks,
 and the live-test opt-in.
 

@@ -19,6 +19,8 @@ build/
 node_modules/
 .next/
 out/
+playwright-report/
+test-results/
 dist/
 .turbo/
 .vercel/

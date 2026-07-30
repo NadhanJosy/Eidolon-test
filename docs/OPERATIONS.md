@@ -100,7 +100,14 @@ npm ci
 npm run lint
 npm run typecheck
 npm run build
+npm run test:browser
 ```
+
+The browser suite builds and serves the static export with a deterministic
+mock API, exercises authenticated desktop, tablet, and phone journeys, and
+compares focused visual baselines. Install its Chromium runtime once with
+`npx playwright install chromium`; CI installs Chromium with required system
+packages.
 
 Container check:
 

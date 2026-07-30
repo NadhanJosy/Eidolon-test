@@ -97,7 +97,7 @@ export function ConfirmationDialog({
   const actionError = failure?.request === activeRequest ? failure.message : null;
 
   return (
-    <div className="fixed inset-0 z-[140] grid place-items-end bg-black/70 p-0 backdrop-blur-sm sm:place-items-center sm:p-6">
+    <div className="fixed inset-0 z-[140] grid place-items-end bg-[color:var(--color-overlay)] p-0 backdrop-blur-sm sm:place-items-center sm:p-6">
       <button
         aria-label="Cancel confirmation"
         className="absolute inset-0"
@@ -109,27 +109,27 @@ export function ConfirmationDialog({
         aria-describedby="confirmation-detail"
         aria-labelledby="confirmation-title"
         aria-modal="true"
-        className="safe-area-composer relative w-full max-w-md rounded-t-[2rem] border border-white/[0.1] bg-[#12100e] p-6 shadow-veil reveal-up sm:rounded-[2rem] sm:p-8"
+        className="safe-area-composer relative w-full max-w-md rounded-t-[2rem] border border-[color:var(--color-border)] bg-[var(--color-surface)] p-6 shadow-veil reveal-up sm:rounded-[var(--radius-lg)] sm:p-8"
         ref={dialogRef}
         role="alertdialog"
       >
-        <span className="grid h-11 w-11 place-items-center rounded-full border border-[#c47b6c]/20 bg-[#77362c]/10 text-[#d39a8c]">
+        <span className="grid h-11 w-11 place-items-center rounded-full border border-[var(--color-danger)]/20 bg-[var(--color-danger-deep)]/10 text-[var(--color-text-soft)]">
           <Icon className="h-4 w-4" name="trash" />
         </span>
-        <h2 className="mt-6 font-eidolon-display text-3xl text-[#eee4da]" id="confirmation-title">
+        <h2 className="mt-6 font-eidolon-display text-3xl text-[var(--color-text)]" id="confirmation-title">
           {request.title}
         </h2>
-        <p className="mt-3 text-sm leading-6 text-[#978c82]" id="confirmation-detail">
+        <p className="mt-3 text-sm leading-6 text-[var(--color-text-muted)]" id="confirmation-detail">
           {request.detail}
         </p>
         {actionError ? (
-          <p className="mt-4 rounded-xl border border-[#c47b6c]/20 bg-[#77362c]/10 px-3 py-2.5 text-xs leading-5 text-[#dda699]" role="alert">
+          <p className="mt-4 rounded-[var(--radius-sm)] border border-[var(--color-danger)]/20 bg-[var(--color-danger-deep)]/10 px-3 py-2.5 text-xs leading-5 text-[var(--color-danger-soft)]" role="alert">
             {actionError}
           </p>
         ) : null}
         <div className="mt-8 grid grid-cols-2 gap-3">
           <button
-            className="min-h-11 rounded-full border border-white/[0.12] text-sm text-[#c6bbb0] transition hover:border-white/[0.24] hover:text-[#f0e7de]"
+            className="min-h-11 rounded-[var(--radius-md)] border border-[color:var(--color-border)] text-sm text-[var(--color-text-soft)] transition hover:border-[color:var(--color-border-strong)] hover:text-[var(--color-text-strong)]"
             data-confirm-cancel
             disabled={submitting}
             onClick={onClose}
@@ -138,7 +138,7 @@ export function ConfirmationDialog({
             Keep it
           </button>
           <button
-            className="min-h-11 rounded-full border border-[#c47b6c]/28 bg-[#77362c]/16 px-4 text-sm text-[#dda699] transition hover:border-[#c47b6c]/48 hover:bg-[#77362c]/28 disabled:opacity-50"
+            className="min-h-11 rounded-[var(--radius-md)] border border-[var(--color-danger)]/28 bg-[var(--color-danger-deep)]/16 px-4 text-sm text-[var(--color-danger-soft)] transition hover:border-[var(--color-danger)]/48 hover:bg-[var(--color-danger-deep)]/28 disabled:opacity-50"
             disabled={submitting}
             onClick={() => void confirm()}
             type="button"

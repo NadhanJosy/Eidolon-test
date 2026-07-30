@@ -34,8 +34,8 @@ export function MessageContent({
           const Heading = block.level === 1 ? "h3" : block.level === 2 ? "h4" : "h5";
           const className =
             block.level === 1
-              ? "font-eidolon-display text-[1.35em] leading-tight text-[#f0e6dc]"
-              : "font-eidolon-display text-[1.15em] leading-tight text-[#ece2d8]";
+              ? "font-eidolon-display text-[1.35em] leading-tight text-[var(--color-text-strong)]"
+              : "font-eidolon-display text-[1.15em] leading-tight text-[var(--color-text)]";
           return <Heading className={className} key={key}>{inlineMarkdown(block.value)}</Heading>;
         }
         if (block.kind === "quote") {
@@ -47,16 +47,16 @@ export function MessageContent({
         }
         if (block.kind === "table") {
           return (
-            <div className="overflow-x-auto rounded-xl border border-white/[0.09]" key={key}>
+            <div className="overflow-x-auto rounded-[var(--radius-sm)] border border-[color:var(--color-border)]" key={key}>
               <table className="w-full min-w-[28rem] border-collapse text-left text-[0.82em]">
-                <thead className="bg-white/[0.04] text-[#ded3c8]"><tr>{block.headers.map((header, headerIndex) => <th className="border-b border-white/[0.09] px-3 py-2.5 font-semibold" key={`${headerIndex}-${header}`}>{inlineMarkdown(header)}</th>)}</tr></thead>
-                <tbody>{block.rows.map((row, rowIndex) => <tr className="border-b border-white/[0.06] last:border-0" key={rowIndex}>{block.headers.map((_, cellIndex) => <td className="px-3 py-2.5 align-top" key={cellIndex}>{inlineMarkdown(row[cellIndex] ?? "")}</td>)}</tr>)}</tbody>
+                <thead className="bg-[color:var(--color-surface-quiet)] text-[var(--color-text-soft)]"><tr>{block.headers.map((header, headerIndex) => <th className="border-b border-[color:var(--color-border)] px-3 py-2.5 font-semibold" key={`${headerIndex}-${header}`}>{inlineMarkdown(header)}</th>)}</tr></thead>
+                <tbody>{block.rows.map((row, rowIndex) => <tr className="border-b border-[color:var(--color-border)] last:border-0" key={rowIndex}>{block.headers.map((_, cellIndex) => <td className="px-3 py-2.5 align-top" key={cellIndex}>{inlineMarkdown(row[cellIndex] ?? "")}</td>)}</tr>)}</tbody>
               </table>
             </div>
           );
         }
         if (block.kind === "rule") {
-          return <hr className="border-white/[0.1]" key={key} />;
+          return <hr className="border-[color:var(--color-border)]" key={key} />;
         }
         return <p key={key}>{inlineMarkdown(block.value)}</p>;
       })}
@@ -80,9 +80,9 @@ function CodeBlock({ code, language }: { code: string; language: string }) {
 
   return (
     <div className="eidolon-code">
-      <div className="flex min-h-10 items-center justify-between gap-4 border-b border-white/[0.07] px-3 text-[0.65rem] text-[#7f766e]">
+      <div className="flex min-h-10 items-center justify-between gap-4 border-b border-[color:var(--color-border)] px-3 text-[0.65rem] text-[var(--color-text-faint)]">
         <span>{language || "code"}</span>
-        <button className="flex min-h-11 items-center gap-1.5 rounded-full px-2.5 text-[#9f958b] transition hover:bg-white/[0.05] hover:text-[#ddd2c7]" onClick={() => void copy()} type="button">
+        <button className="flex min-h-11 items-center gap-1.5 rounded-full px-2.5 text-[var(--color-text-muted)] transition hover:bg-[color:var(--color-surface-hover)] hover:text-[var(--color-text-soft)]" onClick={() => void copy()} type="button">
           <Icon className="h-3.5 w-3.5" name={copyState === "copied" ? "check" : "copy"} />
           {copyState === "copied" ? "Copied" : copyState === "error" ? "Couldn’t copy" : "Copy"}
         </button>
@@ -205,7 +205,7 @@ function inlineMarkdown(value: string): ReactNode[] {
       const href = link ? safeHref(link[2]) : null;
       nodes.push(href ? <a href={href} key={key} rel="noreferrer noopener" target="_blank">{link?.[1]}</a> : token);
     } else if (token.startsWith("**") || token.startsWith("__")) {
-      nodes.push(<strong className="font-semibold text-[#f0e7de]" key={key}>{token.slice(2, -2)}</strong>);
+      nodes.push(<strong className="font-semibold text-[var(--color-text-strong)]" key={key}>{token.slice(2, -2)}</strong>);
     } else {
       nodes.push(<em key={key}>{token.slice(1, -1)}</em>);
     }
