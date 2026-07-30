@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings, get_settings
 from app.db.session import AsyncSessionLocal
+from app.llm.base import generation_trace_metadata
 from app.llm.factory import get_llm_provider
 from app.models import Character, Conversation, MemoryItem, Message, ScheduledJob, User, utc_now
 from app.services.cognition import analyze_completed_turn, apply_cognition_report
@@ -184,7 +185,7 @@ async def _run_proactive_job(
         result = await deliver_proactive_candidate(
             session,
             candidate_id=candidate_id,
-            provider=get_llm_provider(settings),
+            provider=get_llm_provider(settings, task="conversation"),
         )
         if result.status == "deferred" and result.deferred_until is not None:
             raise ScheduledJobDeferred(
@@ -285,7 +286,7 @@ async def _run_proactive_job(
         ),
         force=_bool_payload(payload.get("force"), default=True),
         proactive_type=proactive_type,
-        provider=get_llm_provider(settings),
+        provider=get_llm_provider(settings, task="conversation"),
         continuity_thread_id=_optional_uuid(payload.get("continuity_thread_id")),
     )
     if message is None:
@@ -376,10 +377,11 @@ async def _run_chat_postprocess_job(
         else "general"
     )
     cognition_allowed = payload.get("memory_allowed") is True and settings.cognition_mode != "off"
+    cognition_provider = get_llm_provider(settings, task="memory")
     analysis = None
     application = None
     relationship_changed = False
-    if cognition_allowed and get_llm_provider(settings).name != "mock":
+    if cognition_allowed and cognition_provider.name != "mock":
         selected_memories = await _selected_cognition_memories(
             session,
             source_message=source_message,
@@ -388,7 +390,7 @@ async def _run_chat_postprocess_job(
             scope=scope,
         )
         analysis = await analyze_completed_turn(
-            provider=get_llm_provider(settings),
+            provider=cognition_provider,
             user_message=source_message,
             assistant_message=assistant_message,
             recent_messages=await _recent_cognition_messages(
@@ -423,7 +425,7 @@ async def _run_chat_postprocess_job(
 
     deterministic_fallback = payload.get("memory_allowed") is True and (
         settings.cognition_mode == "off"
-        or get_llm_provider(settings).name == "mock"
+        or cognition_provider.name == "mock"
         or (analysis is not None and analysis.source == "degraded")
     )
     if deterministic_fallback:
@@ -502,6 +504,9 @@ async def _run_chat_postprocess_job(
             "cognition_source": analysis.source if analysis is not None else "deterministic",
             "cognition_failure": analysis.failure_code if analysis is not None else None,
             "cognition_usage": _safe_token_usage(analysis.usage if analysis is not None else None),
+            "cognition_route": (
+                generation_trace_metadata(analysis.trace) if analysis is not None else None
+            ),
             "continuity_receipt": receipt,
         },
     )

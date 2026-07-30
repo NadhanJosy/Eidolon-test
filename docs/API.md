@@ -23,10 +23,11 @@ behavioural overview.
 | GET | `/health` | Process liveness; does not probe dependencies |
 | GET | `/ready` | Bounded PostgreSQL readiness check |
 | GET | `/health/db` | Explicit database diagnostic |
-| GET | `/health/llm` | Configured-provider readiness diagnostic |
+| GET | `/health/llm?task=…` | Selected model-task readiness, circuit, health-score, and safe usage diagnostic; defaults to `conversation` |
 
 Health payloads never include connection strings, credentials, provider bodies,
-or exception text.
+exception text, prompts, or message prose. Route health contains bounded
+provider/model labels and categorical status only.
 
 ## Authentication
 
@@ -120,6 +121,13 @@ initial fragment before emitting it and may replace one recoverably malformed,
 repetitive, generic, false, or out-of-character attempt with a repaired
 generation. Disconnect/cancellation or persistent generation failure stores no
 partial assistant line; an accepted source user message remains retryable.
+
+Completed assistant metadata includes a bounded `generation` object with
+provider/model, latency, first-token latency, normalized token usage, finish
+reason, and a safe route summary (`task`, policy, attempts, retries, and fallback
+use). Retryable user-message metadata records classified failure and the same
+bounded route history. Neither contains prompt text, provider bodies, or
+conversation prose beyond the message's normal `content` field.
 
 An eligible completed reply starts with a `pending` receipt. Post-chat work
 settles it to `ready`, `degraded`, or `skipped`; IDs and labels are returned only

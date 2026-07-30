@@ -80,6 +80,21 @@ class MockLLMProvider:
         structured_output=True,
         streaming=True,
         quality_repair=True,
+        max_output_tokens=1200,
+        structured_reliability="strict",
+        latency_tier="fast",
+        quota_tier="local",
+        safety_behavior="application_only",
+        task_strengths=frozenset(
+            {
+                "classification",
+                "conversation",
+                "memory",
+                "planning",
+                "repair",
+                "summarization",
+            }
+        ),
     )
 
     async def generate(self, prompt: str) -> LLMGeneration:

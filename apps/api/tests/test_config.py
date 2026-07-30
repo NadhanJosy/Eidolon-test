@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from pathlib import Path
+
+import pytest
 from sqlalchemy.pool import NullPool
 
 from app.config import DEFAULT_DATABASE_URL, Settings
@@ -11,6 +14,7 @@ PRODUCTION_DATABASE_URL = (
 )
 PRODUCTION_GROQ_KEY = "gsk_placeholder_production_value"
 PRODUCTION_WEB_ORIGIN = "https://eidolon.example.test"
+ROOT_ENV_EXAMPLE = Path(__file__).resolve().parents[3] / ".env.example"
 
 
 def test_allowed_origins_include_web_origin_and_cors_origins() -> None:
@@ -23,6 +27,23 @@ def test_allowed_origins_include_web_origin_and_cors_origins() -> None:
         "http://localhost:3000",
         "https://sample-3000.app.github.dev",
     ]
+
+
+def test_backend_env_example_is_unique_supported_and_loadable() -> None:
+    keys = [
+        line.split("=", 1)[0]
+        for line in ROOT_ENV_EXAMPLE.read_text(encoding="utf-8").splitlines()
+        if line and not line.startswith("#") and "=" in line
+    ]
+    supported_keys = {field_name.upper() for field_name in Settings.model_fields}
+
+    assert len(keys) == len(set(keys))
+    assert set(keys) - supported_keys == {"BACKUP_DIR"}
+
+    settings = Settings(_env_file=ROOT_ENV_EXAMPLE)
+    assert settings.llm_provider == "mock"
+    assert settings.llm_routing_policy == "balanced"
+    assert settings.embedding_provider == "local"
 
 
 def test_invalid_llm_provider_is_rejected() -> None:
@@ -267,6 +288,54 @@ def test_refresh_cookie_security_settings_are_validated() -> None:
             assert expected_label in str(exc)
         else:
             raise AssertionError(f"Expected {expected_label} validation to fail.")
+
+
+def test_model_routes_are_normalized_and_validated() -> None:
+    settings = Settings(
+        app_env="testing",
+        llm_provider="mock",
+        llm_memory_target=" groq:memory-model ",
+        llm_fallback_chain="ollama:local-model, ollama:local-model,groq:fallback-model",
+        groq_api_key="gsk_private_test_value",
+        llm_routing_policy=" QUALITY ",
+    )
+
+    assert settings.llm_memory_target == "groq:memory-model"
+    assert settings.llm_fallback_chain == "ollama:local-model,groq:fallback-model"
+    assert settings.llm_routing_policy == "quality"
+
+    invalid_settings = (
+        ({"llm_memory_target": "missing-provider-prefix"}, "LLM_MEMORY_TARGET"),
+        ({"llm_memory_target": "groq:model with spaces"}, "LLM_MEMORY_TARGET"),
+        ({"llm_routing_policy": "random"}, "LLM_ROUTING_POLICY"),
+        ({"llm_max_concurrency": 0}, "LLM_MAX_CONCURRENCY"),
+        ({"llm_queue_timeout_seconds": 0}, "LLM_QUEUE_TIMEOUT_SECONDS"),
+        ({"llm_circuit_failure_threshold": 0}, "LLM_CIRCUIT_FAILURE_THRESHOLD"),
+        ({"llm_circuit_cooldown_seconds": 1}, "LLM_CIRCUIT_COOLDOWN_SECONDS"),
+        ({"embedding_provider": "remote"}, "EMBEDDING_PROVIDER"),
+        ({"groq_base_url": "https://user:password@groq.test"}, "GROQ_BASE_URL"),
+        ({"ollama_base_url": "ftp://ollama.test"}, "OLLAMA_BASE_URL"),
+    )
+    for overrides, expected_label in invalid_settings:
+        with pytest.raises(ValueError) as failure:
+            Settings(**overrides)
+        assert expected_label in str(failure.value)
+
+
+def test_production_rejects_non_groq_task_routes() -> None:
+    with pytest.raises(ValueError) as failure:
+        Settings(
+            app_env="production",
+            database_url=PRODUCTION_DATABASE_URL,
+            web_origin=PRODUCTION_WEB_ORIGIN,
+            llm_provider="groq",
+            groq_api_key=PRODUCTION_GROQ_KEY,
+            jwt_secret=VALID_JWT_SECRET,
+            refresh_cookie_secure=True,
+            llm_repair_target="ollama:local-model",
+        )
+
+    assert "Production LLM task and fallback targets must use groq" in str(failure.value)
 
 
 def test_jwt_secret_byte_bounds_and_masked_representation() -> None:

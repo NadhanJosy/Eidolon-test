@@ -200,8 +200,15 @@ Required production settings:
 | `JWT_SECRET` | Secret binding; random 32-4096 UTF-8 bytes |
 | `LLM_PROVIDER` | `groq` in the current production profile |
 | `GROQ_MODEL` | An enabled configured production model |
+| `GROQ_CONTEXT_WINDOW_TOKENS` | Reviewed context capacity for the configured model |
+| `LLM_ROUTING_POLICY` | `balanced` unless an operator intentionally selects another validated policy |
+| `LLM_*_TARGET` | Optional `provider:model` task overrides; every production override must use `groq` |
+| `LLM_FALLBACK_CHAIN` | Optional ordered, deduplicated `provider:model` route; every production target must use `groq` |
+| `LLM_MAX_CONCURRENCY` / `LLM_QUEUE_TIMEOUT_SECONDS` | Bounded provider work and queue wait |
+| `LLM_CIRCUIT_FAILURE_THRESHOLD` / `LLM_CIRCUIT_COOLDOWN_SECONDS` | Bounded availability-failure circuit |
 | `COGNITION_MODE` | `selective` by default; `off` or `all` only intentionally |
 | `COGNITION_MAX_OUTPUT_TOKENS` | Bounded structured-output allowance, `128..2000` |
+| `EMBEDDING_PROVIDER` / `EMBEDDING_MODEL` | Built-in `local` / `local-feature-v1` profile |
 | `WEB_ORIGIN` | Exact HTTPS Cloudflare production origin |
 | `CORS_ORIGINS` | Additional exact HTTPS origins only when required |
 | `REFRESH_COOKIE_SECURE` | `true` |
@@ -222,6 +229,13 @@ eligible reply has safely persisted. Provider failure cannot fail that reply and
 falls back to deterministic post-processing. `all` materially increases calls;
 do not enable it without checking quota/cost behavior. `off` retains the
 deterministic path.
+
+Blank task targets inherit `LLM_PROVIDER` and its model. `LLM_FALLBACK_CHAIN`
+uses comma-separated targets and supersedes the retained legacy
+`LLM_FALLBACK_PROVIDER`/`LLM_FALLBACK_MODEL` compatibility settings. Startup
+rejects malformed targets, ambiguous legacy/new fallback combinations,
+unbounded retry/concurrency/circuit values, remote embeddings, mock fallbacks
+from a live provider, and every non-Groq production route.
 
 Use Secret Manager/Cloud Run secret bindings for database, provider, and JWT
 values. When deploying a new image, preserve the service account, secret
@@ -355,6 +369,7 @@ tiers and model availability can change.
 
 - keep Cloud Run max instances and database pools bounded,
 - keep prompts and output limits bounded,
+- keep routing concurrency, retries, fallback depth, and circuit cooldowns bounded,
 - set cloud budget/quota notifications outside the repository,
 - monitor provider/database quotas and current model availability,
 - do not assume a preview, retry loop, scheduler change, or live test is free,
@@ -366,8 +381,11 @@ tiers and model availability can change.
   with `.env.example`; never paste values into source.
 - `/health` succeeds but `/ready` fails: the process is alive but PostgreSQL is
   unavailable; inspect bounded platform logs and Supabase/session-pooler state.
-- Provider readiness fails: verify secret binding, configured model availability,
-  quota, and timeout without exposing the key.
+- Provider readiness fails: inspect `/health/llm?task=conversation` and the
+  affected task route for the safe route summary,
+  adapter readiness, circuit state, health score, and bounded usage counters;
+  then verify secret binding, configured model availability, quota, and timeout
+  without exposing the key.
 - Frontend build rejects API URL: set the public Cloudflare build variable and
   trigger a new build.
 - Browser CORS failure: compare the browser `Origin` exactly with `WEB_ORIGIN`

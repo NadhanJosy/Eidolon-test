@@ -117,8 +117,11 @@ Ordered thread content:
 - creation time
 
 Metadata can carry privacy/content provenance, completion/provider telemetry,
+safe model-task route attempts, retry/fallback/latency/token/quality summaries,
 proactive labels, reroll/source links, controlled system-event labels, and a
-private prompt-context manifest. Assistant metadata can also carry a bounded
+private prompt-context manifest. Retryable user turns retain bounded classified
+failure-route history without prompt or response prose. Assistant metadata can
+also carry a bounded
 `pending|ready|degraded|skipped` continuity receipt containing committed IDs and
 categorical change labels. Normal API serialization strips private
 underscore-prefixed metadata.

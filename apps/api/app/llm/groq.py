@@ -4,10 +4,12 @@ import asyncio
 import json
 from collections.abc import AsyncIterator
 from contextlib import AbstractAsyncContextManager
+from dataclasses import replace
 
 import httpx
 
 from app.llm.base import (
+    GenerationTrace,
     LLMGeneration,
     LLMProviderUnavailable,
     LLMStreamEvent,
@@ -52,6 +54,21 @@ class GroqProvider:
         structured_output=True,
         streaming=True,
         quality_repair=True,
+        max_output_tokens=1200,
+        structured_reliability="strict",
+        latency_tier="fast",
+        quota_tier="constrained",
+        safety_behavior="provider_filtered",
+        task_strengths=frozenset(
+            {
+                "classification",
+                "conversation",
+                "memory",
+                "planning",
+                "repair",
+                "summarization",
+            }
+        ),
     )
 
     def __init__(
@@ -76,6 +93,10 @@ class GroqProvider:
         self.max_retries = max_retries
         self.retry_base_seconds = retry_base_seconds
         self._client = client
+        self.capabilities = replace(
+            type(self).capabilities,
+            max_output_tokens=max_output_tokens,
+        )
 
     async def generate(self, prompt: str) -> LLMGeneration:
         payload = self._payload(prompt, stream=False)
@@ -123,7 +144,10 @@ class GroqProvider:
                         await self._retry_wait(attempt, response)
                         continue
                     raise failure
-                return _parse_generation(response)
+                return replace(
+                    _parse_generation(response),
+                    trace=GenerationTrace(provider_retries=attempt),
+                )
             except LLMProviderUnavailable:
                 raise
             except httpx.TimeoutException as exc:
@@ -194,7 +218,10 @@ class GroqProvider:
                                 or event.finish_reason is not None
                                 or event.usage != TokenUsage()
                             ):
-                                yield event
+                                yield replace(
+                                    event,
+                                    trace=GenerationTrace(provider_retries=attempt),
+                                )
 
                         if not saw_done:
                             raise _malformed_failure()
@@ -212,6 +239,7 @@ class GroqProvider:
                                 model=self.model,
                                 finish_reason="stop",
                                 usage=usage,
+                                trace=GenerationTrace(provider_retries=attempt),
                             )
                         return
             except LLMProviderUnavailable:
@@ -435,6 +463,7 @@ def _http_failure(response: httpx.Response) -> LLMProviderUnavailable:
             failure_type="quota_exhausted" if quota else "rate_limited",
             retryable=not quota,
             status_code=status,
+            retry_after_seconds=_retry_after_seconds(response),
         )
     return LLMProviderUnavailable(
         SAFE_UNAVAILABLE_DETAIL,
@@ -455,8 +484,8 @@ def _safe_error_classifiers(response: httpx.Response) -> tuple[str, str]:
     message = error.get("message")
     code = error.get("code") or error.get("type")
     return (
-        message if isinstance(message, str) else "",
-        code if isinstance(code, str) else "",
+        message[:2000] if isinstance(message, str) else "",
+        code[:200] if isinstance(code, str) else "",
     )
 
 

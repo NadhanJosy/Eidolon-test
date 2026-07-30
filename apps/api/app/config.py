@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from datetime import timedelta
 from functools import lru_cache
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -12,6 +13,7 @@ DEFAULT_JWT_SECRET = "change-me-in-real-env-use-32-plus-bytes"
 MIN_JWT_SECRET_BYTES = 32
 MAX_JWT_SECRET_BYTES = 4096
 WEAK_JWT_SECRET_MARKERS = ("change-me", "changeme", "replace-me", "replace_this")
+MODEL_TARGET_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/:-]{0,199}$")
 
 
 class Settings(BaseSettings):
@@ -50,15 +52,32 @@ class Settings(BaseSettings):
     llm_retry_base_seconds: float = 0.5
     llm_fallback_provider: str | None = None
     llm_fallback_model: str | None = None
+    llm_fallback_chain: str = ""
+    llm_routing_policy: str = "balanced"
+    llm_conversation_target: str | None = None
+    llm_planning_target: str | None = None
+    llm_memory_target: str | None = None
+    llm_summarization_target: str | None = None
+    llm_classification_target: str | None = None
+    llm_repair_target: str | None = None
+    llm_max_concurrency: int = 4
+    llm_queue_timeout_seconds: float = 5.0
+    llm_circuit_failure_threshold: int = 3
+    llm_circuit_cooldown_seconds: int = 30
     cognition_mode: str = "selective"
     cognition_max_output_tokens: int = 700
 
     groq_api_key: SecretStr | None = None
     groq_base_url: str = "https://api.groq.com/openai/v1"
     groq_model: str = "openai/gpt-oss-120b"
+    groq_context_window_tokens: int = 32768
 
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "llama3.1:8b"
+    ollama_context_window_tokens: int = 8192
+
+    embedding_provider: str = "local"
+    embedding_model: str = "local-feature-v1"
 
     enable_scheduler: bool = True
     scheduler_interval_seconds: int = 60
@@ -98,9 +117,22 @@ class Settings(BaseSettings):
                 f"{MAX_JWT_SECRET_BYTES} UTF-8 bytes."
             )
         self.llm_provider = self.llm_provider.strip().lower()
+        self.groq_base_url = _normalize_provider_base_url(
+            self.groq_base_url,
+            label="GROQ_BASE_URL",
+            require_https=self.app_env not in {"development", "testing"},
+        )
+        self.ollama_base_url = _normalize_provider_base_url(
+            self.ollama_base_url,
+            label="OLLAMA_BASE_URL",
+            require_https=False,
+        )
         if self.llm_fallback_provider is not None:
             normalized_fallback = self.llm_fallback_provider.strip().lower()
             self.llm_fallback_provider = normalized_fallback or None
+        if self.llm_fallback_model is not None:
+            normalized_fallback_model = self.llm_fallback_model.strip()
+            self.llm_fallback_model = normalized_fallback_model or None
         supported_providers = {"groq", "mock", "ollama"}
         if self.llm_provider not in supported_providers:
             raise ValueError("LLM_PROVIDER must be groq, mock, or ollama.")
@@ -117,6 +149,63 @@ class Settings(BaseSettings):
             raise ValueError("A live provider cannot fall back to generated mock text.")
         if self.llm_provider == "mock" and self.app_env not in {"development", "testing"}:
             raise ValueError("LLM_PROVIDER=mock is allowed only in development or testing.")
+        self.llm_routing_policy = self.llm_routing_policy.strip().lower()
+        if self.llm_routing_policy not in {"availability", "balanced", "economy", "quality"}:
+            raise ValueError(
+                "LLM_ROUTING_POLICY must be availability, balanced, economy, or quality."
+            )
+        task_targets = {
+            "LLM_CONVERSATION_TARGET": self.llm_conversation_target,
+            "LLM_PLANNING_TARGET": self.llm_planning_target,
+            "LLM_MEMORY_TARGET": self.llm_memory_target,
+            "LLM_SUMMARIZATION_TARGET": self.llm_summarization_target,
+            "LLM_CLASSIFICATION_TARGET": self.llm_classification_target,
+            "LLM_REPAIR_TARGET": self.llm_repair_target,
+        }
+        normalized_targets: dict[str, str | None] = {}
+        for label, target in task_targets.items():
+            normalized_targets[label] = _normalize_model_target(
+                target,
+                label=label,
+                supported_providers=supported_providers,
+            )
+        self.llm_conversation_target = normalized_targets["LLM_CONVERSATION_TARGET"]
+        self.llm_planning_target = normalized_targets["LLM_PLANNING_TARGET"]
+        self.llm_memory_target = normalized_targets["LLM_MEMORY_TARGET"]
+        self.llm_summarization_target = normalized_targets["LLM_SUMMARIZATION_TARGET"]
+        self.llm_classification_target = normalized_targets["LLM_CLASSIFICATION_TARGET"]
+        self.llm_repair_target = normalized_targets["LLM_REPAIR_TARGET"]
+        fallback_targets = _normalize_model_target_chain(
+            self.llm_fallback_chain,
+            supported_providers=supported_providers,
+        )
+        self.llm_fallback_chain = ",".join(fallback_targets)
+        if fallback_targets and (
+            self.llm_fallback_provider is not None or self.llm_fallback_model is not None
+        ):
+            raise ValueError(
+                "LLM_FALLBACK_CHAIN cannot be combined with legacy fallback provider/model "
+                "settings."
+            )
+        live_targets = tuple(
+            target for target in (*normalized_targets.values(), *fallback_targets) if target
+        )
+        if self.app_env not in {"development", "testing"} and any(
+            not target.startswith("groq:") for target in live_targets
+        ):
+            raise ValueError("Production LLM task and fallback targets must use groq.")
+        if any(target.startswith("mock:") for target in live_targets) and self.app_env not in {
+            "development",
+            "testing",
+        }:
+            raise ValueError("Mock model targets are allowed only in development or testing.")
+        if self.llm_provider != "mock" and any(
+            target.startswith("mock:") for target in fallback_targets
+        ):
+            raise ValueError("A live provider cannot fall back to generated mock text.")
+        uses_groq_target = any(target.startswith("groq:") for target in live_targets)
+        if uses_groq_target and not self.groq_signing_key:
+            raise ValueError("GROQ_API_KEY is required for every configured Groq model target.")
         if not 0 < self.llm_temperature <= 2:
             raise ValueError("LLM_TEMPERATURE must be greater than 0 and at most 2.")
         if not 1 <= self.llm_max_output_tokens <= 32768:
@@ -129,10 +218,30 @@ class Settings(BaseSettings):
             raise ValueError("LLM_MAX_RETRIES must be between 0 and 5.")
         if not 0.05 <= self.llm_retry_base_seconds <= 10:
             raise ValueError("LLM_RETRY_BASE_SECONDS must be between 0.05 and 10.")
+        if not 1 <= self.llm_max_concurrency <= 64:
+            raise ValueError("LLM_MAX_CONCURRENCY must be between 1 and 64.")
+        if not 0.1 <= self.llm_queue_timeout_seconds <= 60:
+            raise ValueError("LLM_QUEUE_TIMEOUT_SECONDS must be between 0.1 and 60.")
+        if not 1 <= self.llm_circuit_failure_threshold <= 20:
+            raise ValueError("LLM_CIRCUIT_FAILURE_THRESHOLD must be between 1 and 20.")
+        if not 5 <= self.llm_circuit_cooldown_seconds <= 3600:
+            raise ValueError("LLM_CIRCUIT_COOLDOWN_SECONDS must be between 5 and 3600.")
         if not self.groq_model.strip():
             raise ValueError("GROQ_MODEL cannot be empty.")
         if not self.ollama_model.strip():
             raise ValueError("OLLAMA_MODEL cannot be empty.")
+        if not 2048 <= self.groq_context_window_tokens <= 1_000_000:
+            raise ValueError("GROQ_CONTEXT_WINDOW_TOKENS must be between 2048 and 1000000.")
+        if not 2048 <= self.ollama_context_window_tokens <= 1_000_000:
+            raise ValueError("OLLAMA_CONTEXT_WINDOW_TOKENS must be between 2048 and 1000000.")
+        self.embedding_provider = self.embedding_provider.strip().lower()
+        self.embedding_model = self.embedding_model.strip()
+        if self.embedding_provider != "local":
+            raise ValueError(
+                "EMBEDDING_PROVIDER must remain local until another reviewed adapter is enabled."
+            )
+        if self.embedding_model != "local-feature-v1":
+            raise ValueError("EMBEDDING_MODEL must be local-feature-v1.")
         self.cognition_mode = self.cognition_mode.strip().lower()
         if self.cognition_mode not in {"off", "selective", "all"}:
             raise ValueError("COGNITION_MODE must be off, selective, or all.")
@@ -282,3 +391,68 @@ def _is_secure_origin(origin: str) -> bool:
         and not parsed.query
         and not parsed.fragment
     )
+
+
+def _normalize_model_target(
+    value: str | None,
+    *,
+    label: str,
+    supported_providers: set[str],
+) -> str | None:
+    if value is None or not value.strip():
+        return None
+    normalized = value.strip()
+    provider, separator, model = normalized.partition(":")
+    provider = provider.strip().lower()
+    model = model.strip()
+    if (
+        separator != ":"
+        or provider not in supported_providers
+        or not MODEL_TARGET_RE.fullmatch(model)
+    ):
+        raise ValueError(f"{label} must use provider:model with provider groq, mock, or ollama.")
+    return f"{provider}:{model}"
+
+
+def _normalize_model_target_chain(
+    value: str,
+    *,
+    supported_providers: set[str],
+) -> tuple[str, ...]:
+    if not value.strip():
+        return ()
+    targets: list[str] = []
+    for index, item in enumerate(value.split(","), start=1):
+        target = _normalize_model_target(
+            item,
+            label=f"LLM_FALLBACK_CHAIN item {index}",
+            supported_providers=supported_providers,
+        )
+        if target is not None and target not in targets:
+            targets.append(target)
+    if len(targets) > 4:
+        raise ValueError("LLM_FALLBACK_CHAIN supports at most four unique targets.")
+    return tuple(targets)
+
+
+def _normalize_provider_base_url(
+    value: str,
+    *,
+    label: str,
+    require_https: bool,
+) -> str:
+    normalized = value.strip().rstrip("/")
+    parsed = urlsplit(normalized)
+    if (
+        parsed.scheme not in {"http", "https"}
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+        or len(normalized) > 1000
+    ):
+        raise ValueError(f"{label} must be an HTTP(S) origin/path without credentials or query.")
+    if require_https and parsed.scheme != "https":
+        raise ValueError(f"{label} must use HTTPS outside development/testing.")
+    return normalized

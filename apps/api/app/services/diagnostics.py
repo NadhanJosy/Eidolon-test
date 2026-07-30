@@ -7,6 +7,7 @@ from typing import Literal
 from sqlalchemy import delete, select
 
 from app.db.session import AsyncSessionLocal
+from app.llm.base import LLMProviderUnavailable
 from app.models import DiagnosticEvent
 
 logger = logging.getLogger(__name__)
@@ -16,6 +17,7 @@ MAX_DIAGNOSTIC_EVENTS_PER_USER = 100
 DiagnosticCode = Literal[
     "authentication",
     "context_overflow",
+    "empty_response",
     "generation_failed",
     "malformed_response",
     "model_unavailable",
@@ -32,6 +34,7 @@ SAFE_MESSAGES: dict[DiagnosticCode, str] = {
     "generation_failed": "Reply generation ended unexpectedly.",
     "authentication": "The configured text provider rejected its credentials.",
     "context_overflow": "The provider context limit was reached.",
+    "empty_response": "The provider returned no response text.",
     "malformed_response": "The provider returned an unreadable response.",
     "model_unavailable": "The configured text model was unavailable.",
     "quota_exhausted": "The configured provider quota was exhausted.",
@@ -39,6 +42,12 @@ SAFE_MESSAGES: dict[DiagnosticCode, str] = {
     "refusal": "The configured provider declined the response.",
     "timeout": "The configured text provider timed out.",
 }
+
+
+def diagnostic_code_for_failure(exc: LLMProviderUnavailable) -> DiagnosticCode:
+    if exc.failure_type in SAFE_MESSAGES:
+        return exc.failure_type  # type: ignore[return-value]
+    return "provider_unavailable"
 
 
 async def record_generation_error(

@@ -159,6 +159,9 @@ database volume and should be intentional.
 
 Backend settings are documented with safe placeholders in `.env.example`.
 Frontend settings are in `apps/web/.env.example`.
+The backend example includes validated task routing, ordered fallback,
+context/output limits, concurrency, retry, and circuit-breaker controls; blank
+task overrides keep the single configured provider/model path.
 
 Local files are ignored by Git:
 

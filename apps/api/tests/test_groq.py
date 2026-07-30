@@ -206,6 +206,7 @@ async def test_groq_retries_transient_server_failures(status: int) -> None:
         await client.aclose()
     assert attempts == 2
     assert generation.content == "Recovered."
+    assert generation.trace.provider_retries == 1
 
 
 async def test_groq_timeout_becomes_private_retryable_failure() -> None:

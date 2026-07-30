@@ -2,14 +2,15 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_session
-from app.llm.factory import get_llm_provider
+from app.llm.base import ModelTask
+from app.llm.factory import get_embedding_provider, get_llm_provider
 
 router = APIRouter(tags=["health"])
 
@@ -46,6 +47,11 @@ async def health_db(
 
 
 @router.get("/health/llm")
-async def health_llm() -> dict[str, str]:
-    provider = get_llm_provider()
+async def health_llm(
+    task: Annotated[ModelTask, Query()] = "conversation",
+) -> dict[str, str]:
+    if task == "embedding":
+        provider = get_embedding_provider()
+        return await provider.health()
+    provider = get_llm_provider(task=task)
     return await provider.health()

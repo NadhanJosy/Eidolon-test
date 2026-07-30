@@ -184,8 +184,11 @@ Never store or expose in diagnostics, jobs, exports, or normal API payloads:
 - provider response bodies, exception text, URLs, or stack traces
 - another user's data
 
-Safe diagnostic events use controlled codes/messages and bounded provider labels.
-They are owner-scoped and retention-capped.
+Safe diagnostic and per-turn generation metadata use controlled codes/messages,
+bounded provider/model labels, categorical task/policy/outcome fields, latency,
+token counts, retry/fallback counts, and quality signals. They never copy
+prompt, response, memory, or relationship prose. Durable diagnostic events are
+owner-scoped and retention-capped.
 
 ## Privacy modes
 

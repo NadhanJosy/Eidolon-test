@@ -7,9 +7,12 @@ import re
 import unicodedata
 from collections.abc import Sequence
 
+from app.llm.base import EmbeddingGeneration, TokenUsage
+
 EMBEDDING_DIMENSIONS = 384
 EMBEDDING_VERSION = "local-feature-v1"
 MAX_EMBEDDING_TEXT_CHARS = 4000
+MAX_EMBEDDING_BATCH_SIZE = 32
 
 _TOKEN_RE = re.compile(r"[\w']+", re.UNICODE)
 _STOP_WORDS = {
@@ -103,6 +106,35 @@ _CONCEPT_GROUPS = {
     },
 }
 _TOKEN_CONCEPT = {token: concept for concept, tokens in _CONCEPT_GROUPS.items() for token in tokens}
+
+
+class LocalFeatureEmbeddingProvider:
+    name = "local"
+    model = EMBEDDING_VERSION
+
+    async def embed(self, texts: tuple[str, ...]) -> EmbeddingGeneration:
+        if len(texts) > MAX_EMBEDDING_BATCH_SIZE:
+            raise ValueError(f"Embedding batches are limited to {MAX_EMBEDDING_BATCH_SIZE} texts.")
+        vectors = tuple(tuple(text_embedding(text)) for text in texts)
+        input_tokens = sum(
+            math.ceil(min(len(str(text or "")), MAX_EMBEDDING_TEXT_CHARS) / 4) for text in texts
+        )
+        return EmbeddingGeneration(
+            vectors=vectors,
+            provider=self.name,
+            model=self.model,
+            dimensions=EMBEDDING_DIMENSIONS,
+            usage=TokenUsage(input_tokens=input_tokens, total_tokens=input_tokens),
+        )
+
+    async def health(self) -> dict[str, str]:
+        return {
+            "status": "ok",
+            "provider": self.name,
+            "model": self.model,
+            "configuration": "built_in",
+            "readiness": "local",
+        }
 
 
 def text_embedding(text: str) -> list[float]:

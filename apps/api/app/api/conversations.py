@@ -53,7 +53,7 @@ from app.services.conversation_scenario import (
     build_scenario_event,
     set_conversation_scenario,
 )
-from app.services.diagnostics import record_generation_error
+from app.services.diagnostics import diagnostic_code_for_failure, record_generation_error
 from app.services.journal import maybe_create_journal_from_conversation
 from app.services.memory import (
     MemoryCaptureError,
@@ -311,7 +311,7 @@ async def edit_message(
             character_id=character_id,
             conversation_id=current_conversation_id,
             operation="edit",
-            code="provider_unavailable",
+            code=diagnostic_code_for_failure(exc),
             provider=provider.name,
         )
         raise HTTPException(status_code=503, detail=SAFE_PROVIDER_UNAVAILABLE_DETAIL) from exc

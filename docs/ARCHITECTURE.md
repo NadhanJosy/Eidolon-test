@@ -133,8 +133,9 @@ block refresh; same-site custom subdomains are the durable solution.
    episodes, living threads, scenario, and recent-message context.
 5. Build a compact qualitative relationship plan and private response plan,
    including the desired effect, evidence focus, truth posture, and ending.
-6. Apply the selected provider's full/compact capability profile, input budget,
-   and output reserve, then call it.
+6. Resolve the conversation task through the validated capability registry,
+   apply the route's safest full/compact profile, input budget, and output
+   reserve, then call the bounded provider route.
 7. For SSE, emit `message_start`, hold and validate a short first fragment,
    emit screened `token` events, then `message_done`; one recoverable quality
    defect can regenerate before the bad fragment is emitted.
@@ -233,15 +234,31 @@ not guarantee precise wall-clock delivery.
 
 ## Provider abstraction
 
-The typed provider interface supports completed generations, streamed events,
-and bounded strict-schema generations without a vendor SDK leaking into chat
-services.
+The typed interfaces normalize completed generations, streamed events, bounded
+strict-schema generations, usage, failures, and embeddings without a vendor SDK
+leaking into product services. The current embedding adapter is the built-in
+deterministic local feature encoder; enabling a remote embedding service
+requires a separately reviewed adapter and configuration change.
 
-An app-owned capability profile declares context capacity, prompt variant,
-streaming, structured-output, and repair support. Fallback chains use the
-smallest shared context profile; provider and model metadata on the completed
-generation reveal which route actually succeeded without storing response
-bodies.
+The app-owned capability registry records each configured target's context and
+output limits, prompt variant, streaming and structured-output support and
+reliability, latency/quota tier, safety posture, and task strengths. Validated
+routes exist for conversation, planning, memory, summarization, classification,
+and repair. Deterministic backend planning/classification do not spend a model
+call merely because a route exists.
+
+Each task route may contain a primary and up to four ordered fallbacks. Prompt
+assembly uses the smallest context profile that could serve the route. Transient
+failures receive bounded exponential backoff; authentication, outage, rate
+limit, quota, timeout, malformed/empty output, context overflow, model
+unavailability, and refusal are normalized before bounded fallback. A route
+never switches providers after streamed prose has reached the client.
+
+Shared provider runtimes bound queued concurrency and open a cooldown circuit
+after repeated availability failures. Health calls still probe the adapter and
+add only safe circuit, reliability, latency, usage, and route state. Completed
+and failed turns keep bounded task, policy, attempt, retry, fallback, latency,
+token-usage, and quality metadata without prompt or response prose.
 
 - `mock`: deterministic, external-call-free development and test provider
 - `groq`: active production provider using backend-only OpenAI-compatible HTTP

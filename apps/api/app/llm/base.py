@@ -22,6 +22,19 @@ ProviderFailureType = Literal[
     "timeout",
 ]
 PromptVariant = Literal["compact", "full"]
+ModelTask = Literal[
+    "classification",
+    "conversation",
+    "embedding",
+    "memory",
+    "planning",
+    "repair",
+    "summarization",
+]
+StructuredReliability = Literal["none", "best_effort", "strict"]
+LatencyTier = Literal["fast", "standard", "slow"]
+QuotaTier = Literal["local", "constrained", "standard"]
+SafetyBehavior = Literal["application_only", "provider_filtered", "strict_provider"]
 
 PUBLIC_FAILURE_DETAILS: dict[ProviderFailureType, str] = {
     "authentication": "The text provider is not configured correctly. Your message was saved.",
@@ -57,12 +70,30 @@ class TokenUsage:
 
 
 @dataclass(frozen=True)
+class ProviderAttempt:
+    provider: str
+    model: str
+    outcome: str
+    latency_ms: int
+
+
+@dataclass(frozen=True)
+class GenerationTrace:
+    task: ModelTask = "conversation"
+    policy: str = "balanced"
+    attempts: tuple[ProviderAttempt, ...] = ()
+    fallback_used: bool = False
+    provider_retries: int = 0
+
+
+@dataclass(frozen=True)
 class LLMGeneration:
     content: str
     provider: str
     model: str
     finish_reason: str | None = None
     usage: TokenUsage = TokenUsage()
+    trace: GenerationTrace = GenerationTrace()
 
 
 @dataclass(frozen=True)
@@ -72,6 +103,7 @@ class LLMStreamEvent:
     model: str = ""
     finish_reason: str | None = None
     usage: TokenUsage = TokenUsage()
+    trace: GenerationTrace = GenerationTrace()
 
 
 @dataclass(frozen=True)
@@ -83,9 +115,17 @@ class ProviderCapabilities:
     structured_output: bool
     streaming: bool
     quality_repair: bool
+    max_output_tokens: int = 1200
+    structured_reliability: StructuredReliability = "none"
+    latency_tier: LatencyTier = "standard"
+    quota_tier: QuotaTier = "constrained"
+    safety_behavior: SafetyBehavior = "provider_filtered"
+    task_strengths: frozenset[ModelTask] = frozenset({"conversation"})
+    embeddings: bool = False
 
     def input_budget(self, configured_budget: int, output_reserve: int = 1200) -> int:
-        provider_budget = max(1024, self.context_window_tokens - max(256, output_reserve))
+        reserve = min(self.max_output_tokens, max(256, output_reserve))
+        provider_budget = max(1024, self.context_window_tokens - reserve)
         return min(configured_budget, provider_budget)
 
 
@@ -109,6 +149,24 @@ class LLMProvider(Protocol):
     async def health(self) -> dict[str, str]: ...
 
 
+@dataclass(frozen=True)
+class EmbeddingGeneration:
+    vectors: tuple[tuple[float, ...], ...]
+    provider: str
+    model: str
+    dimensions: int
+    usage: TokenUsage = TokenUsage()
+
+
+class EmbeddingProvider(Protocol):
+    name: str
+    model: str
+
+    async def embed(self, texts: tuple[str, ...]) -> EmbeddingGeneration: ...
+
+    async def health(self) -> dict[str, str]: ...
+
+
 class LLMProviderUnavailable(RuntimeError):
     """A privacy-safe provider failure suitable for chat recovery decisions."""
 
@@ -119,12 +177,16 @@ class LLMProviderUnavailable(RuntimeError):
         failure_type: ProviderFailureType = "provider_unavailable",
         retryable: bool = True,
         status_code: int | None = None,
+        retry_after_seconds: float | None = None,
+        trace: GenerationTrace | None = None,
     ) -> None:
         super().__init__(detail)
         self.safe_detail = detail
         self.failure_type = failure_type
         self.retryable = retryable
         self.status_code = status_code
+        self.retry_after_seconds = retry_after_seconds
+        self.trace = trace or GenerationTrace()
 
 
 def public_provider_failure_detail(exc: LLMProviderUnavailable) -> str:
@@ -141,4 +203,36 @@ def provider_capabilities(provider: LLMProvider) -> ProviderCapabilities:
         structured_output=callable(getattr(provider, "generate_structured", None)),
         streaming=callable(getattr(provider, "stream", None)),
         quality_repair=True,
+        max_output_tokens=1200,
+        structured_reliability=(
+            "best_effort" if callable(getattr(provider, "generate_structured", None)) else "none"
+        ),
+        task_strengths=frozenset(
+            {
+                "classification",
+                "conversation",
+                "memory",
+                "planning",
+                "repair",
+                "summarization",
+            }
+        ),
     )
+
+
+def generation_trace_metadata(trace: GenerationTrace) -> dict[str, object]:
+    return {
+        "task": trace.task,
+        "policy": trace.policy[:40],
+        "fallback_used": trace.fallback_used,
+        "provider_retries": min(max(trace.provider_retries, 0), 10),
+        "attempts": [
+            {
+                "provider": attempt.provider[:80],
+                "model": attempt.model[:160],
+                "outcome": attempt.outcome[:64],
+                "latency_ms": min(max(attempt.latency_ms, 0), 300_000),
+            }
+            for attempt in trace.attempts[:6]
+        ],
+    }
