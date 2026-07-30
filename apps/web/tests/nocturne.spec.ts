@@ -514,6 +514,9 @@ test("editorial entry and three-step onboarding lead into an empty conversation"
   await page.getByLabel("Their name").fill("Lyra");
   await page.getByLabel("Their atmosphere").fill("Rain against glass and unhurried candour.");
   await page.getByRole("button", { name: /Quietly perceptive/i }).click();
+  await page
+    .locator("[data-onboarding-scroll]")
+    .evaluate((node) => (node.scrollTop = 0));
   await expect(page).toHaveScreenshot("onboarding-presence-desktop.png");
   await page.getByRole("button", { name: "Continue" }).click();
 

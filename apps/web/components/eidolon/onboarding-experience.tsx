@@ -139,7 +139,9 @@ export function OnboardingExperience({
     }
 
     const frame = window.requestAnimationFrame(() => {
-      dialogRef.current?.querySelector<HTMLElement>("[data-onboarding-first]")?.focus();
+      dialogRef.current
+        ?.querySelector<HTMLElement>("[data-onboarding-first]")
+        ?.focus({ preventScroll: true });
     });
     document.addEventListener("keydown", keyDown);
     return () => {
@@ -377,7 +379,6 @@ function PresenceStep({
       <div className="grid gap-5 sm:grid-cols-2">
         <InputField label="Their name">
           <input
-            autoFocus
             className={fieldClass}
             data-onboarding-first
             maxLength={120}
