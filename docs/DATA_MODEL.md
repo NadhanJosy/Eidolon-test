@@ -38,6 +38,8 @@ users
 
 diagnostic_events belong to a user and may reference a character/conversation.
 auth_throttles are non-profile operational state keyed by secret fingerprints.
+inference_usage_buckets, inference_generation_operations, and
+inference_reservations hold bounded operational accounting without content.
 ```
 
 ## `users`
@@ -74,6 +76,28 @@ Cross-process registration/login resource controls:
 
 Raw attempted emails and client addresses are not stored. These rows are not
 user profile data and are omitted from export.
+
+## Inference governor state
+
+`inference_usage_buckets` stores UTC-window counters by safe global/user/task
+scope: external request attempts, normalized or conservatively estimated input
+and output tokens, missing-usage events, optional-task suppressions, and stale
+reservation/lease recoveries. User buckets carry an owner foreign key and
+cascade on account erasure; global totals remain as non-content operational
+accounting.
+
+`inference_generation_operations` stores one opaque operation key, owner,
+purpose, UTC window, active/completed/abandoned state, and bounded expiry. It
+enforces per-user daily interactive turns and cross-instance concurrent
+generation without storing a message or conversation identifier.
+
+`inference_reservations` stores one opaque attempt key for each real external
+provider attempt, including retries and fallbacks. It records safe
+provider/model/task labels, reserved and normalized actual token counts,
+estimated-usage state, status, and expiry. It never stores prompts, response
+prose, memory content, provider bodies, raw headers, credentials, client
+addresses, or exception text. Old windows are compacted after configured
+bounded retention.
 
 ## `characters`
 

@@ -210,3 +210,27 @@ Validation:
 - Backend: 315 non-live tests passed; the opt-in live-provider test was skipped.
 - Ruff lint and format checks passed.
 - Frontend ESLint, TypeScript, and static production build passed.
+
+## 2026-07-30 — Free-tier inference governance
+
+Outcome:
+
+- Added configurable disabled, observe-only, and enforced PostgreSQL-backed
+  admission with UTC request/token ceilings, owner daily/concurrent limits,
+  priority reserves, atomic per-attempt retry/fallback accounting, conservative
+  reconciliation, and bounded recovery/retention.
+- Normalized safe Groq quota/reset signals, added open/closed/single-owner
+  registration, and made capacity failure consistent across complete, SSE,
+  retry, reroll, edit, cognition, and proactive paths without weakening hard
+  response checks or fabricating provider output.
+- Added authenticated owner-safe governor diagnostics while keeping public
+  health and the consumer UI free of usage/quota internals.
+
+Validation:
+
+- Alembic downgraded to `0014_proactive_presence` and upgraded through
+  `0015_free_tier_governor` successfully.
+- Backend: 342 tests passed; the opt-in live-provider test was skipped.
+- Ruff lint and format checks passed.
+- Frontend ESLint, TypeScript, and static production build passed through
+  `make verify`.

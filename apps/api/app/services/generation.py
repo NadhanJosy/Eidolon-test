@@ -12,6 +12,7 @@ from app.llm.base import (
     LLMStreamEvent,
     provider_capabilities,
 )
+from app.services.inference_governor import optional_task_allowed
 
 REPAIR_GUIDANCE: dict[str, str] = {
     "assistant_cliche": "replace generic assistant reassurance with a concrete in-character reply",
@@ -42,6 +43,7 @@ class CheckedGeneration:
     generation: LLMGeneration
     evaluation: ResponseEvaluation
     repair_attempted: bool = False
+    repair_suppressed: bool = False
     initial_violations: tuple[str, ...] = ()
     context_compacted: bool = False
 
@@ -98,12 +100,33 @@ async def generate_checked_reply(
         )
 
     violations = tuple(initial_evaluation.violations[:8])
-    repaired = await repair_checked_reply(
-        provider,
-        prompt=prompt,
-        context=context,
-        violations=violations,
-    )
+    if initial_evaluation.passed and not await optional_task_allowed("repair"):
+        content, evaluation = checked_response(initial.content, context)
+        return CheckedGeneration(
+            generation=_with_content(initial, content),
+            evaluation=evaluation,
+            repair_suppressed=True,
+            initial_violations=violations,
+            context_compacted=context_compacted,
+        )
+    try:
+        repaired = await repair_checked_reply(
+            provider,
+            prompt=prompt,
+            context=context,
+            violations=violations,
+        )
+    except LLMProviderUnavailable as exc:
+        if exc.failure_type != "capacity_exhausted" or not initial_evaluation.passed:
+            raise
+        content, evaluation = checked_response(initial.content, context)
+        return CheckedGeneration(
+            generation=_with_content(initial, content),
+            evaluation=evaluation,
+            repair_suppressed=True,
+            initial_violations=violations,
+            context_compacted=context_compacted,
+        )
     if context_compacted and not repaired.context_compacted:
         return CheckedGeneration(
             generation=repaired.generation,
@@ -164,6 +187,7 @@ def _with_content(generation: LLMGeneration, content: str) -> LLMGeneration:
         finish_reason=generation.finish_reason,
         usage=generation.usage,
         trace=generation.trace,
+        quota=generation.quota,
     )
 
 

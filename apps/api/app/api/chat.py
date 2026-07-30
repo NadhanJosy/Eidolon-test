@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import uuid
+from collections.abc import AsyncIterator
 from time import perf_counter
 from typing import Annotated
 
@@ -24,6 +25,7 @@ from app.llm.base import (
     GenerationTrace,
     LLMGeneration,
     LLMProviderUnavailable,
+    LLMStreamEvent,
     TokenUsage,
     public_provider_failure_detail,
 )
@@ -51,6 +53,12 @@ from app.services.generation import (
     StreamContextState,
     repair_checked_reply,
     stream_with_context_retry,
+)
+from app.services.inference_governor import (
+    GovernorContext,
+    bound_governor_context,
+    governor_operation,
+    optional_task_allowed,
 )
 from app.services.scheduler import run_post_chat_job
 
@@ -98,6 +106,7 @@ async def chat_message(
         raise HTTPException(
             status_code=provider_http_status(exc),
             detail=public_provider_failure_detail(exc),
+            headers=provider_retry_headers(exc),
         ) from exc
     except ChatTurnCancelled as exc:
         await session.rollback()
@@ -142,6 +151,7 @@ async def chat_reroll(
         raise HTTPException(
             status_code=provider_http_status(exc),
             detail=public_provider_failure_detail(exc),
+            headers=provider_retry_headers(exc),
         ) from exc
     except HTTPException:
         raise
@@ -214,6 +224,9 @@ async def chat_stream(
 
     async def event_stream():
         user_message_id = None
+        governor_guard = None
+        governor_context = None
+        governor_active = False
         try:
             if payload.retry_user_message_id is not None:
                 user_message, character, prompt = await prepare_retry_user_message(
@@ -250,11 +263,19 @@ async def chat_stream(
                     "retry": payload.retry_user_message_id is not None,
                 },
             )
+            governor_guard = governor_operation(
+                user_id=user.id,
+                purpose="interactive",
+                bind_context=False,
+            )
+            governor_context = await governor_guard.__aenter__()
+            governor_active = True
 
             chunks: list[str] = []
             buffered_chunks: list[str] = []
             prelude_checked = False
             repair_attempted = False
+            repair_suppressed = False
             context_compacted = False
             stream_context_state = StreamContextState()
             initial_quality_violations: tuple[str, ...] = ()
@@ -271,7 +292,7 @@ async def chat_stream(
                 prompt=prompt.prompt,
                 state=stream_context_state,
             )
-            async for event in stream:
+            async for event in _governed_stream(stream, governor_context):
                 generation_provider = event.provider or generation_provider
                 generation_model = event.model or generation_model
                 if event.finish_reason is not None:
@@ -293,17 +314,25 @@ async def chat_stream(
                         candidate,
                         prompt.response_check_context,
                     )
-                    if quality_requires_repair(prelude_evaluation):
+                    repair_required = quality_requires_repair(prelude_evaluation)
+                    repair_allowed = (
+                        not prelude_evaluation.passed
+                        or not repair_required
+                        or await _governed_optional_task_allowed(governor_context)
+                    )
+                    if repair_required and repair_allowed:
                         initial_quality_violations = tuple(prelude_evaluation.violations[:8])
                         close_stream = getattr(stream, "aclose", None)
                         if callable(close_stream):
-                            await close_stream()
-                        repaired = await repair_checked_reply(
-                            provider,
-                            prompt=prompt.prompt,
-                            context=prompt.response_check_context,
-                            violations=initial_quality_violations,
-                        )
+                            with bound_governor_context(governor_context):
+                                await close_stream()
+                        with bound_governor_context(governor_context):
+                            repaired = await repair_checked_reply(
+                                provider,
+                                prompt=prompt.prompt,
+                                context=prompt.response_check_context,
+                                violations=initial_quality_violations,
+                            )
                         prelude_checked = True
                         repair_attempted = True
                         context_compacted = repaired.context_compacted
@@ -319,6 +348,9 @@ async def chat_stream(
                         for repaired_chunk in _bounded_stream_chunks(repaired.generation.content):
                             yield sse("token", {"content": repaired_chunk})
                         break
+                    if repair_required:
+                        repair_suppressed = True
+                        initial_quality_violations = tuple(prelude_evaluation.violations[:8])
                     prelude_checked = True
                     if first_token_ms is None:
                         first_token_ms = elapsed_ms(generation_started)
@@ -333,14 +365,21 @@ async def chat_stream(
                     "".join(chunks),
                     prompt.response_check_context,
                 )
-                if quality_requires_repair(prelude_evaluation):
+                repair_required = quality_requires_repair(prelude_evaluation)
+                repair_allowed = (
+                    not prelude_evaluation.passed
+                    or not repair_required
+                    or await _governed_optional_task_allowed(governor_context)
+                )
+                if repair_required and repair_allowed:
                     initial_quality_violations = tuple(prelude_evaluation.violations[:8])
-                    repaired = await repair_checked_reply(
-                        provider,
-                        prompt=prompt.prompt,
-                        context=prompt.response_check_context,
-                        violations=initial_quality_violations,
-                    )
+                    with bound_governor_context(governor_context):
+                        repaired = await repair_checked_reply(
+                            provider,
+                            prompt=prompt.prompt,
+                            context=prompt.response_check_context,
+                            violations=initial_quality_violations,
+                        )
                     prelude_checked = True
                     repair_attempted = True
                     context_compacted = repaired.context_compacted
@@ -356,6 +395,9 @@ async def chat_stream(
                     for repaired_chunk in _bounded_stream_chunks(repaired.generation.content):
                         yield sse("token", {"content": repaired_chunk})
                 else:
+                    if repair_required:
+                        repair_suppressed = True
+                        initial_quality_violations = tuple(prelude_evaluation.violations[:8])
                     if first_token_ms is None:
                         first_token_ms = elapsed_ms(generation_started)
                     for buffered_chunk in buffered_chunks:
@@ -375,7 +417,7 @@ async def chat_stream(
                     content, response_evaluation = checked_response(
                         generation.content,
                         prompt.response_check_context,
-                        require_quality=True,
+                        require_quality=not repair_suppressed,
                     )
                 except LLMProviderUnavailable as exc:
                     if not exc.trace.attempts:
@@ -404,6 +446,7 @@ async def chat_stream(
                 first_token_ms=first_token_ms,
                 response_evaluation=response_evaluation,
                 repair_attempted=repair_attempted,
+                repair_suppressed=repair_suppressed,
                 initial_quality_violations=initial_quality_violations,
                 context_compacted=context_compacted,
             )
@@ -453,6 +496,7 @@ async def chat_stream(
                     "detail": public_provider_failure_detail(exc),
                     "failure_type": exc.failure_type,
                     "retryable": exc.retryable,
+                    "retry_after_seconds": bounded_retry_after(exc),
                     "user_message_id": str(user_message_id) if user_message_id else None,
                 },
             )
@@ -490,6 +534,8 @@ async def chat_stream(
                 },
             )
         finally:
+            if governor_active and governor_guard is not None:
+                await governor_guard.__aexit__(None, None, None)
             await session.close()
 
     return StreamingResponse(
@@ -501,6 +547,25 @@ async def chat_stream(
             "X-Accel-Buffering": "no",
         },
     )
+
+
+async def _governed_stream(
+    stream: AsyncIterator[LLMStreamEvent],
+    context: GovernorContext,
+) -> AsyncIterator[LLMStreamEvent]:
+    iterator = stream.__aiter__()
+    while True:
+        try:
+            with bound_governor_context(context):
+                event = await iterator.__anext__()
+        except StopAsyncIteration:
+            return
+        yield event
+
+
+async def _governed_optional_task_allowed(context: GovernorContext) -> bool:
+    with bound_governor_context(context):
+        return await optional_task_allowed("repair")
 
 
 def _stream_prelude_ready(content: str, finish_reason: str | None) -> bool:
@@ -550,11 +615,22 @@ def provider_http_status(exc: LLMProviderUnavailable) -> int:
         return 503
     if exc.failure_type in {"context_overflow", "refusal"}:
         return 422
-    if exc.failure_type in {"quota_exhausted", "rate_limited"}:
+    if exc.failure_type in {"capacity_exhausted", "quota_exhausted", "rate_limited"}:
         return 429
     if exc.failure_type == "timeout":
         return 504
     return 503
+
+
+def provider_retry_headers(exc: LLMProviderUnavailable) -> dict[str, str] | None:
+    retry_after = bounded_retry_after(exc)
+    return {"Retry-After": str(retry_after)} if retry_after is not None else None
+
+
+def bounded_retry_after(exc: LLMProviderUnavailable) -> int | None:
+    if exc.retry_after_seconds is None:
+        return None
+    return max(1, min(86_400, int(exc.retry_after_seconds + 0.999)))
 
 
 def queue_post_chat_background(background_tasks: BackgroundTasks, message) -> None:

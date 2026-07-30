@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from sqlalchemy import select
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -47,6 +47,7 @@ from app.services.auth_throttle import (
 from app.services.chat import ensure_default_character
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+REGISTRATION_POLICY_ADVISORY_LOCK_KEY = 0x4549444F4C4F4E52
 
 
 @router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
@@ -64,6 +65,7 @@ async def register(
         raise registration_throttled_error(retry_after)
     await record_registration_attempt(session, throttle)
     await session.commit()
+    await enforce_registration_policy(session)
 
     user = User(
         email=normalize_email(payload.email),
@@ -76,13 +78,38 @@ async def register(
         await session.flush()
     except IntegrityError as exc:
         await session.rollback()
-        raise HTTPException(status_code=409, detail="That email is already registered.") from exc
+        raise HTTPException(
+            status_code=409,
+            detail="Account registration could not be completed.",
+        ) from exc
 
     await ensure_default_character(session, user)
     auth_response = await issue_auth_response(session, user, response)
     await session.commit()
     await session.refresh(user)
     return auth_response
+
+
+async def enforce_registration_policy(session: AsyncSession) -> None:
+    policy = get_settings().registration_policy
+    if policy == "closed":
+        raise registration_policy_error()
+    if policy != "single_owner":
+        return
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(:lock_key)"),
+        {"lock_key": REGISTRATION_POLICY_ADVISORY_LOCK_KEY},
+    )
+    user_count = await session.scalar(select(func.count()).select_from(User))
+    if int(user_count or 0) > 0:
+        raise registration_policy_error()
+
+
+def registration_policy_error() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Account registration is unavailable.",
+    )
 
 
 @router.post("/login", response_model=AuthResponse)

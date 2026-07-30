@@ -6,7 +6,7 @@ from helpers import auth_headers
 from httpx import AsyncClient
 from pytest import MonkeyPatch
 
-from app.llm.base import LLMGeneration, TokenUsage
+from app.llm.base import LLMGeneration, LLMProviderUnavailable, TokenUsage
 from app.services import scheduler
 from app.services.cognition import _claim_is_grounded
 
@@ -172,11 +172,59 @@ class GroundedCognitionProvider:
         )
 
 
+class CapacityExhaustedCognitionProvider:
+    name = "groq"
+    model = "capacity-test"
+
+    async def generate_structured(self, *_: object, **__: object) -> LLMGeneration:
+        raise LLMProviderUnavailable(
+            failure_type="capacity_exhausted",
+            retry_after_seconds=60,
+        )
+
+
 def test_grounding_rejects_polarity_reversal_with_shared_vocabulary() -> None:
     assert _claim_is_grounded(
         "the user dislikes jasmine tea",
         "I don't like jasmine tea.",
     )
+
+
+async def test_capacity_exhaustion_degrades_cognition_to_truthful_deterministic_capture(
+    client: AsyncClient,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    headers = await auth_headers(client)
+    character = (await client.get("/characters", headers=headers)).json()[0]
+    conversation = await client.post(
+        "/conversations",
+        json={"character_id": character["id"]},
+        headers=headers,
+    )
+    monkeypatch.setattr(
+        scheduler,
+        "get_llm_provider",
+        lambda settings=None, **_: CapacityExhaustedCognitionProvider(),
+    )
+
+    chat = await client.post(
+        "/chat/messages",
+        json={
+            "conversation_id": conversation.json()["id"],
+            "content": "Please remember that I prefer cedar tea.",
+        },
+        headers=headers,
+    )
+
+    assert chat.status_code == 200
+    assistant_id = chat.json()["assistant_message"]["id"]
+    receipt = await client.get(f"/chat/turns/{assistant_id}/continuity", headers=headers)
+    assert receipt.status_code == 200
+    assert receipt.json()["state"] == "degraded"
+    memories = await client.get(f"/characters/{character['id']}/memories", headers=headers)
+    assert memories.status_code == 200
+    assert len(memories.json()) == 1
+    assert "cedar tea" in memories.json()[0]["content"].casefold()
     assert not _claim_is_grounded(
         "the user likes jasmine tea",
         "I don't like jasmine tea.",

@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from time import monotonic, perf_counter
+from typing import TYPE_CHECKING
 
 from app.llm.base import (
     GenerationTrace,
@@ -15,8 +17,17 @@ from app.llm.base import (
     ModelTask,
     ProviderAttempt,
     ProviderCapabilities,
+    ProviderQuotaState,
     TokenUsage,
 )
+from app.services.inference_governor import (
+    GovernorReservation,
+    reconcile_provider_attempt,
+    reserve_provider_attempt,
+)
+
+if TYPE_CHECKING:
+    from app.config import Settings
 
 CIRCUIT_FAILURE_TYPES = {
     "authentication",
@@ -44,6 +55,7 @@ class ProviderRuntimeState:
     output_tokens: int = 0
     latency_ewma_ms: float | None = None
     last_failure_type: str | None = None
+    quota: ProviderQuotaState = ProviderQuotaState()
 
     def health_score(self) -> int:
         total = self.successes + self.failures
@@ -69,6 +81,7 @@ class ManagedLLMProvider:
         circuit_cooldown_seconds: int,
         max_retries: int = 0,
         retry_base_seconds: float = 0.5,
+        settings: Settings | None = None,
     ) -> None:
         self.provider = provider
         self.alias = alias
@@ -82,6 +95,7 @@ class ManagedLLMProvider:
         self.circuit_cooldown_seconds = circuit_cooldown_seconds
         self.max_retries = max_retries
         self.retry_base_seconds = retry_base_seconds
+        self.settings = settings
         self.state = ProviderRuntimeState()
         self._semaphore = asyncio.Semaphore(max_concurrency)
 
@@ -89,18 +103,42 @@ class ManagedLLMProvider:
         started = perf_counter()
         for attempt in range(self.max_retries + 1):
             self._ensure_circuit_available()
+            reservation: GovernorReservation | None = None
             try:
                 async with self._permit():
+                    reservation = await self._reserve_attempt(prompt)
                     generation = await self.provider.generate(prompt)
             except asyncio.CancelledError:
+                await reconcile_provider_attempt(
+                    reservation,
+                    usage=TokenUsage(),
+                    succeeded=False,
+                    settings=self.settings,
+                )
                 raise
             except LLMProviderUnavailable as exc:
+                if exc.quota != ProviderQuotaState():
+                    self.state.quota = exc.quota
+                await reconcile_provider_attempt(
+                    reservation,
+                    usage=TokenUsage(),
+                    succeeded=False,
+                    settings=self.settings,
+                )
                 self._record_failure(exc, started)
                 self._attach_failure_trace(exc, started=started, retries=attempt)
                 if not self._should_retry(exc, attempt):
                     raise
                 await self._retry_wait(exc, attempt)
                 continue
+            if generation.quota != ProviderQuotaState():
+                self.state.quota = generation.quota
+            await reconcile_provider_attempt(
+                reservation,
+                usage=generation.usage,
+                succeeded=True,
+                settings=self.settings,
+            )
             self._record_success(generation.usage, started)
             return replace(
                 generation,
@@ -135,8 +173,22 @@ class ManagedLLMProvider:
         started = perf_counter()
         for attempt in range(self.max_retries + 1):
             self._ensure_circuit_available()
+            reservation = None
             try:
                 async with self._permit():
+                    reservation = await self._reserve_attempt(
+                        prompt,
+                        max_output_tokens=max_output_tokens,
+                        additional_input_bytes=len(schema_name.encode("utf-8"))
+                        + len(
+                            json.dumps(
+                                schema,
+                                ensure_ascii=False,
+                                separators=(",", ":"),
+                                sort_keys=True,
+                            ).encode("utf-8")
+                        ),
+                    )
                     generation = await self.provider.generate_structured(
                         prompt,
                         schema_name=schema_name,
@@ -147,14 +199,36 @@ class ManagedLLMProvider:
                         ),
                     )
             except asyncio.CancelledError:
+                await reconcile_provider_attempt(
+                    reservation,
+                    usage=TokenUsage(),
+                    succeeded=False,
+                    settings=self.settings,
+                )
                 raise
             except LLMProviderUnavailable as exc:
+                if exc.quota != ProviderQuotaState():
+                    self.state.quota = exc.quota
+                await reconcile_provider_attempt(
+                    reservation,
+                    usage=TokenUsage(),
+                    succeeded=False,
+                    settings=self.settings,
+                )
                 self._record_failure(exc, started)
                 self._attach_failure_trace(exc, started=started, retries=attempt)
                 if not self._should_retry(exc, attempt):
                     raise
                 await self._retry_wait(exc, attempt)
                 continue
+            if generation.quota != ProviderQuotaState():
+                self.state.quota = generation.quota
+            await reconcile_provider_attempt(
+                reservation,
+                usage=generation.usage,
+                succeeded=True,
+                settings=self.settings,
+            )
             self._record_success(generation.usage, started)
             return replace(
                 generation,
@@ -184,12 +258,16 @@ class ManagedLLMProvider:
         for attempt in range(self.max_retries + 1):
             self._ensure_circuit_available()
             emitted = False
+            reservation = None
             try:
                 async with self._permit():
+                    reservation = await self._reserve_attempt(prompt)
                     async for event in self.provider.stream(prompt):
                         emitted = emitted or bool(event.content)
                         if event.usage != TokenUsage():
                             usage = event.usage
+                        if event.quota != ProviderQuotaState():
+                            self.state.quota = event.quota
                         outcome = "success" if event.finish_reason is not None else "streaming"
                         yield replace(
                             event,
@@ -206,8 +284,22 @@ class ManagedLLMProvider:
                             ),
                         )
             except asyncio.CancelledError:
+                await reconcile_provider_attempt(
+                    reservation,
+                    usage=usage,
+                    succeeded=False,
+                    settings=self.settings,
+                )
                 raise
             except LLMProviderUnavailable as exc:
+                if exc.quota != ProviderQuotaState():
+                    self.state.quota = exc.quota
+                await reconcile_provider_attempt(
+                    reservation,
+                    usage=usage,
+                    succeeded=False,
+                    settings=self.settings,
+                )
                 self._record_failure(exc, started)
                 self._attach_failure_trace(exc, started=started, retries=attempt)
                 if emitted or not self._should_retry(exc, attempt):
@@ -220,7 +312,19 @@ class ManagedLLMProvider:
                     retryable=False,
                 )
                 self._record_failure(failure, started)
+                await reconcile_provider_attempt(
+                    reservation,
+                    usage=usage,
+                    succeeded=False,
+                    settings=self.settings,
+                )
                 raise failure
+            await reconcile_provider_attempt(
+                reservation,
+                usage=usage,
+                succeeded=True,
+                settings=self.settings,
+            )
             self._record_success(usage, started)
             return
 
@@ -330,6 +434,38 @@ class ManagedLLMProvider:
             policy=self.policy,
             attempts=(attempt,),
             fallback_used=False,
+        )
+
+    async def _reserve_attempt(
+        self,
+        prompt: str,
+        *,
+        max_output_tokens: int | None = None,
+        additional_input_bytes: int = 0,
+    ) -> GovernorReservation | None:
+        if self.capabilities.quota_tier == "local":
+            return None
+        configured_max_output = (
+            self.capabilities.max_output_tokens
+            if self.settings is None
+            else min(
+                self.settings.llm_max_output_tokens,
+                self.capabilities.max_output_tokens,
+            )
+        )
+        return await reserve_provider_attempt(
+            provider=self.name,
+            model=self.model,
+            provider_task=self.task,
+            prompt=prompt,
+            max_output_tokens=(
+                configured_max_output
+                if max_output_tokens is None
+                else min(max_output_tokens, configured_max_output)
+            ),
+            additional_input_bytes=additional_input_bytes,
+            quota=self.state.quota,
+            settings=self.settings,
         )
 
     def _attach_failure_trace(

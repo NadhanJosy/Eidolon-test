@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_session
 from app.dependencies import get_current_user, require_character, require_conversation
-from app.llm.base import SAFE_PROVIDER_UNAVAILABLE_DETAIL, LLMProviderUnavailable
+from app.llm.base import LLMProviderUnavailable, public_provider_failure_detail
 from app.llm.factory import get_llm_provider
 from app.models import (
     Character,
@@ -314,7 +314,16 @@ async def edit_message(
             code=diagnostic_code_for_failure(exc),
             provider=provider.name,
         )
-        raise HTTPException(status_code=503, detail=SAFE_PROVIDER_UNAVAILABLE_DETAIL) from exc
+        retry_after = (
+            max(1, min(86_400, int(exc.retry_after_seconds + 0.999)))
+            if exc.retry_after_seconds is not None
+            else None
+        )
+        raise HTTPException(
+            status_code=429 if exc.failure_type == "capacity_exhausted" else 503,
+            detail=public_provider_failure_detail(exc),
+            headers={"Retry-After": str(retry_after)} if retry_after is not None else None,
+        ) from exc
     except HTTPException:
         raise
     except Exception as exc:  # noqa: BLE001 - keep provider defects out of logs/responses

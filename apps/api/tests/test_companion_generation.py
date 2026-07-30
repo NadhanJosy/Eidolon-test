@@ -12,6 +12,7 @@ from app.llm.base import (
     ProviderCapabilities,
 )
 from app.llm.fallback import FallbackLLMProvider
+from app.services import generation as generation_service
 from app.services.generation import (
     StreamContextState,
     generate_checked_reply,
@@ -117,6 +118,64 @@ async def test_generation_repairs_once_without_feeding_back_bad_prose() -> None:
     assert result.generation.content.startswith("Friday is the pressure point")
     assert "deadlines are difficult" not in provider.prompts[1]
     assert "Quality retry:" in provider.prompts[1]
+
+
+async def test_optional_quality_repair_can_be_suppressed_only_for_an_accepted_initial_reply(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    provider = RepairProvider()
+
+    async def no_optional_capacity(_: str) -> bool:
+        return False
+
+    monkeypatch.setattr(
+        generation_service,
+        "optional_task_allowed",
+        no_optional_capacity,
+    )
+    result = await generate_checked_reply(
+        provider,
+        prompt="Current message:\nThe deadline moved.",
+        context=_context(),
+    )
+
+    assert result.repair_attempted is False
+    assert result.repair_suppressed is True
+    assert result.evaluation.passed is True
+    assert len(provider.prompts) == 1
+
+
+async def test_hard_response_validation_is_never_skipped_to_conserve_capacity(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class HardFailureThenRepair(RepairProvider):
+        async def generate(self, prompt: str) -> LLMGeneration:
+            self.prompts.append(prompt)
+            content = (
+                "I was waiting for you while you were away."
+                if len(self.prompts) == 1
+                else "Friday is the pressure point; the smaller scope now matters most."
+            )
+            return LLMGeneration(content, self.name, self.model, "stop")
+
+    async def no_optional_capacity(_: str) -> bool:
+        return False
+
+    monkeypatch.setattr(
+        generation_service,
+        "optional_task_allowed",
+        no_optional_capacity,
+    )
+    provider = HardFailureThenRepair()
+    result = await generate_checked_reply(
+        provider,
+        prompt="Current message:\nThe deadline moved.",
+        context=_context(),
+    )
+
+    assert result.repair_attempted is True
+    assert result.repair_suppressed is False
+    assert len(provider.prompts) == 2
 
 
 async def test_generation_rejects_a_persistent_quality_defect_after_one_retry() -> None:

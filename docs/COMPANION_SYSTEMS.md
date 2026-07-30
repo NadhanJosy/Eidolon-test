@@ -86,6 +86,19 @@ fallback across classified failures, and never replace partial streamed prose.
 Per-route concurrency, queue time, circuit threshold, and cooldown are validated
 at startup. No intimate output is cached.
 
+Every real external attempt crosses the persistent free-tier governor after the
+route and task are known. Provider retries and fallbacks each reserve one
+request with an estimated input/output allowance, then reconcile to normalized
+usage when present. Groq response headers are reduced to optional remaining
+request/token values and reset/retry timing; malformed or missing fields
+disappear rather than leaking raw headers. Provider state can tighten admission
+but cannot raise application-configured ceilings.
+
+Daily reserves implement the product priority order: conversation, repair,
+post-turn memory, then proactive prose. Optional non-safety repair is skipped
+when its tier is constrained and the initial reply already passes hard checks.
+Hard safety/truth failures still require repair or fail the turn retryably.
+
 Safe generation metadata records task, routing policy, selected
 provider/model, attempt outcomes, fallback use, provider retries, latency,
 first-token latency, token usage, finish reason, and response-quality signals.
@@ -157,6 +170,8 @@ The chat receipt is independent of reply streaming. It begins pending and then
 quietly reports remembered/reinforced/corrected memory, a shared moment, or an
 actual relationship shift. A malformed/unavailable cognition response degrades
 to deterministic extraction and never retracts the completed reply.
+Governor suppression is treated as the same truthful degradation: it commits
+only deterministic changes that pass existing privacy and safety rules.
 
 ### Semantic memory
 
@@ -353,6 +368,9 @@ against proactive contact cancels every pending note immediately. A candidate
 below its frequency-mode threshold is cancelled before a provider call.
 Generic check-ins have no eligible evidence source and therefore never reach
 generation.
+If the free-tier governor cannot admit proactive prose while preserving higher
+priority capacity, the durable job remains pending until the next UTC window;
+it does not deliver local copy as if a provider had generated it.
 
 After all guards pass, the provider receives a minimal SFW prompt containing
 one screened anchor and qualitative posture, not raw history, private turns,

@@ -12,12 +12,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings, get_settings
 from app.db.session import AsyncSessionLocal
-from app.llm.base import generation_trace_metadata
+from app.llm.base import LLMProviderUnavailable, generation_trace_metadata
 from app.llm.factory import get_llm_provider
 from app.models import Character, Conversation, MemoryItem, Message, ScheduledJob, User, utc_now
 from app.services.cognition import analyze_completed_turn, apply_cognition_report
 from app.services.continuity import sync_continuity_from_message
 from app.services.conversation_privacy import conversation_is_private, message_is_private
+from app.services.inference_governor import (
+    governor_operation,
+    seconds_until_utc_reset,
+    utc_reset_at,
+)
 from app.services.jobs import (
     claim_due_jobs,
     create_job,
@@ -389,19 +394,24 @@ async def _run_chat_postprocess_job(
             character_id=character.id,
             scope=scope,
         )
-        analysis = await analyze_completed_turn(
-            provider=cognition_provider,
-            user_message=source_message,
-            assistant_message=assistant_message,
-            recent_messages=await _recent_cognition_messages(
-                session,
-                conversation_id=conversation.id,
-                source_message=source_message,
-            ),
-            selected_memories=selected_memories,
-            mode=settings.cognition_mode,
-            max_output_tokens=settings.cognition_max_output_tokens,
-        )
+        async with governor_operation(
+            user_id=user.id,
+            purpose="memory",
+            settings=settings,
+        ):
+            analysis = await analyze_completed_turn(
+                provider=cognition_provider,
+                user_message=source_message,
+                assistant_message=assistant_message,
+                recent_messages=await _recent_cognition_messages(
+                    session,
+                    conversation_id=conversation.id,
+                    source_message=source_message,
+                ),
+                selected_memories=selected_memories,
+                mode=settings.cognition_mode,
+                max_output_tokens=settings.cognition_max_output_tokens,
+            )
         if analysis.report is not None:
             application = await apply_cognition_report(
                 session,
@@ -593,6 +603,23 @@ async def _process_claimed_job(
             },
         )
         await mark_job_deferred(session, job, run_at=exc.run_at)
+    except LLMProviderUnavailable as exc:
+        if exc.failure_type == "capacity_exhausted" and job.job_type in PROACTIVE_JOB_TYPES:
+            reset_at = utc_reset_at(utc_now())
+            _merge_payload(
+                job,
+                {
+                    "result": "deferred_for_free_tier_capacity",
+                    "defer_reason": "free_tier_capacity",
+                    "deferred_until": reset_at.isoformat(),
+                    "retry_after_seconds": seconds_until_utc_reset(utc_now()),
+                },
+            )
+            await mark_job_deferred(session, job, run_at=reset_at)
+        else:
+            await _mark_post_chat_receipt_degraded(session, job)
+            await _mark_proactive_candidate_failed(session, job, "provider_unavailable")
+            await mark_job_failed(session, job, "Provider generation failed safely.")
     except ValueError as exc:
         await _mark_post_chat_receipt_degraded(session, job)
         await _mark_proactive_candidate_failed(session, job, "invalid_delivery_state")

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Literal, Protocol
 
 SAFE_PROVIDER_UNAVAILABLE_DETAIL = (
@@ -11,6 +12,7 @@ SAFE_PROVIDER_UNAVAILABLE_DETAIL = (
 ProviderFailureType = Literal[
     "authentication",
     "cancelled",
+    "capacity_exhausted",
     "context_overflow",
     "empty_response",
     "malformed_response",
@@ -39,6 +41,10 @@ SafetyBehavior = Literal["application_only", "provider_filtered", "strict_provid
 PUBLIC_FAILURE_DETAILS: dict[ProviderFailureType, str] = {
     "authentication": "The text provider is not configured correctly. Your message was saved.",
     "cancelled": "The response was stopped. Your message was saved.",
+    "capacity_exhausted": (
+        "Eidolon has reached its configured reply capacity. Your message was saved; "
+        "retry after the reported wait."
+    ),
     "context_overflow": (
         "This conversation has outgrown the provider context window. Your message was saved."
     ),
@@ -70,6 +76,16 @@ class TokenUsage:
 
 
 @dataclass(frozen=True)
+class ProviderQuotaState:
+    """Safe normalized provider allowance signals; raw headers never cross this boundary."""
+
+    remaining_requests: int | None = None
+    remaining_tokens: int | None = None
+    reset_at: datetime | None = None
+    retry_after_seconds: float | None = None
+
+
+@dataclass(frozen=True)
 class ProviderAttempt:
     provider: str
     model: str
@@ -94,6 +110,7 @@ class LLMGeneration:
     finish_reason: str | None = None
     usage: TokenUsage = TokenUsage()
     trace: GenerationTrace = GenerationTrace()
+    quota: ProviderQuotaState = ProviderQuotaState()
 
 
 @dataclass(frozen=True)
@@ -104,6 +121,7 @@ class LLMStreamEvent:
     finish_reason: str | None = None
     usage: TokenUsage = TokenUsage()
     trace: GenerationTrace = GenerationTrace()
+    quota: ProviderQuotaState = ProviderQuotaState()
 
 
 @dataclass(frozen=True)
@@ -179,6 +197,7 @@ class LLMProviderUnavailable(RuntimeError):
         status_code: int | None = None,
         retry_after_seconds: float | None = None,
         trace: GenerationTrace | None = None,
+        quota: ProviderQuotaState | None = None,
     ) -> None:
         super().__init__(detail)
         self.safe_detail = detail
@@ -187,6 +206,7 @@ class LLMProviderUnavailable(RuntimeError):
         self.status_code = status_code
         self.retry_after_seconds = retry_after_seconds
         self.trace = trace or GenerationTrace()
+        self.quota = quota or ProviderQuotaState()
 
 
 def public_provider_failure_detail(exc: LLMProviderUnavailable) -> str:

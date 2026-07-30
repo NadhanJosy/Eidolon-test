@@ -248,3 +248,28 @@ async def test_reroll_and_edit_failures_preserve_existing_history(
         "generation_failed",
         "provider_unavailable",
     }
+
+
+async def test_governor_diagnostics_are_authenticated_bounded_and_absent_from_health(
+    client: AsyncClient,
+) -> None:
+    anonymous = await client.get("/debug/governor")
+    assert anonymous.status_code == 401
+
+    headers = await auth_headers(client)
+    response = await client.get("/debug/governor", headers=headers)
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["mode"] == "disabled"
+    assert payload["posture"] == "healthy"
+    assert payload["global"]["requests"] == 0
+    assert set(payload["tasks"]) == {"conversation", "repair", "memory", "proactive"}
+    assert "provider" not in response.text.casefold()
+    assert "header" not in response.text.casefold()
+
+    public_health = await client.get("/health/llm")
+    assert public_health.status_code == 200
+    public_payload = public_health.json()
+    assert "input_tokens" not in public_payload
+    assert "output_tokens" not in public_payload
+    assert "quota" not in public_payload

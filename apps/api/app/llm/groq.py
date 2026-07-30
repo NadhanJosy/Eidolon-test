@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from collections.abc import AsyncIterator
 from contextlib import AbstractAsyncContextManager
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from email.utils import parsedate_to_datetime
 
 import httpx
 
@@ -14,6 +17,7 @@ from app.llm.base import (
     LLMProviderUnavailable,
     LLMStreamEvent,
     ProviderCapabilities,
+    ProviderQuotaState,
     TokenUsage,
 )
 
@@ -130,6 +134,7 @@ class GroqProvider:
 
     async def _generate_payload(self, payload: dict[str, object]) -> LLMGeneration:
         for attempt in range(self.max_retries + 1):
+            observed_quota = ProviderQuotaState()
             try:
                 async with self._managed_client() as client:
                     response = await client.post(
@@ -144,11 +149,15 @@ class GroqProvider:
                         await self._retry_wait(attempt, response)
                         continue
                     raise failure
+                observed_quota = _quota_state(response)
                 return replace(
                     _parse_generation(response),
                     trace=GenerationTrace(provider_retries=attempt),
+                    quota=observed_quota,
                 )
-            except LLMProviderUnavailable:
+            except LLMProviderUnavailable as exc:
+                if exc.quota == ProviderQuotaState():
+                    exc.quota = observed_quota
                 raise
             except httpx.TimeoutException as exc:
                 if attempt < self.max_retries:
@@ -170,6 +179,7 @@ class GroqProvider:
         payload = self._payload(prompt, stream=True)
         for attempt in range(self.max_retries + 1):
             emitted_content = False
+            observed_quota = ProviderQuotaState()
             try:
                 async with self._managed_client() as client:
                     async with client.stream(
@@ -191,6 +201,8 @@ class GroqProvider:
                         saw_finish = False
                         refused = False
                         usage = TokenUsage()
+                        quota = _quota_state(response)
+                        observed_quota = quota
                         async for line in response.aiter_lines():
                             stripped = line.strip()
                             if not stripped or stripped.startswith(":"):
@@ -221,6 +233,7 @@ class GroqProvider:
                                 yield replace(
                                     event,
                                     trace=GenerationTrace(provider_retries=attempt),
+                                    quota=quota,
                                 )
 
                         if not saw_done:
@@ -240,9 +253,12 @@ class GroqProvider:
                                 finish_reason="stop",
                                 usage=usage,
                                 trace=GenerationTrace(provider_retries=attempt),
+                                quota=quota,
                             )
                         return
-            except LLMProviderUnavailable:
+            except LLMProviderUnavailable as exc:
+                if exc.quota == ProviderQuotaState():
+                    exc.quota = observed_quota
                 raise
             except httpx.TimeoutException as exc:
                 if not emitted_content and attempt < self.max_retries:
@@ -431,6 +447,7 @@ def _token_count(value: object) -> int | None:
 
 def _http_failure(response: httpx.Response) -> LLMProviderUnavailable:
     status = response.status_code
+    quota_state = _quota_state(response)
     error_message, error_code = _safe_error_classifiers(response)
     normalized = f"{error_code} {error_message}".lower()
     if status in {401, 403}:
@@ -439,6 +456,7 @@ def _http_failure(response: httpx.Response) -> LLMProviderUnavailable:
             failure_type="authentication",
             retryable=False,
             status_code=status,
+            quota=quota_state,
         )
     if status == 404:
         return LLMProviderUnavailable(
@@ -446,6 +464,7 @@ def _http_failure(response: httpx.Response) -> LLMProviderUnavailable:
             failure_type="model_unavailable",
             retryable=False,
             status_code=status,
+            quota=quota_state,
         )
     if status in {400, 413} and any(
         marker in normalized for marker in ("context", "too large", "too many tokens")
@@ -455,6 +474,7 @@ def _http_failure(response: httpx.Response) -> LLMProviderUnavailable:
             failure_type="context_overflow",
             retryable=False,
             status_code=status,
+            quota=quota_state,
         )
     if status == 429:
         quota = any(marker in normalized for marker in ("quota", "billing", "daily limit"))
@@ -464,12 +484,14 @@ def _http_failure(response: httpx.Response) -> LLMProviderUnavailable:
             retryable=not quota,
             status_code=status,
             retry_after_seconds=_retry_after_seconds(response),
+            quota=quota_state,
         )
     return LLMProviderUnavailable(
         SAFE_UNAVAILABLE_DETAIL,
         failure_type="provider_unavailable",
         retryable=status in TRANSIENT_STATUS_CODES,
         status_code=status,
+        quota=quota_state,
     )
 
 
@@ -496,9 +518,96 @@ def _retry_after_seconds(response: httpx.Response | None) -> float | None:
     if value is None:
         return None
     try:
-        return float(value)
+        parsed = float(value)
+    except ValueError:
+        try:
+            retry_at = parsedate_to_datetime(value)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        if retry_at.tzinfo is None:
+            retry_at = retry_at.replace(tzinfo=UTC)
+        return max(0.0, (retry_at.astimezone(UTC) - datetime.now(UTC)).total_seconds())
+    if parsed < 0 or parsed > 86_400:
+        return None
+    return parsed
+
+
+def _quota_state(response: httpx.Response) -> ProviderQuotaState:
+    remaining_requests = _nonnegative_header_int(
+        response.headers.get("x-ratelimit-remaining-requests")
+    )
+    remaining_tokens = _nonnegative_header_int(response.headers.get("x-ratelimit-remaining-tokens"))
+    now = datetime.now(UTC)
+    reset_candidates = [
+        parsed
+        for value in (
+            response.headers.get("x-ratelimit-reset-requests"),
+            response.headers.get("x-ratelimit-reset-tokens"),
+        )
+        if (parsed := _reset_at(value, now=now)) is not None
+    ]
+    return ProviderQuotaState(
+        remaining_requests=remaining_requests,
+        remaining_tokens=remaining_tokens,
+        # One normalized reset must conservatively cover both independently
+        # reported request and token windows.
+        reset_at=max(reset_candidates, default=None),
+        retry_after_seconds=_retry_after_seconds(response),
+    )
+
+
+def _nonnegative_header_int(value: str | None) -> int | None:
+    if value is None or len(value) > 40:
+        return None
+    try:
+        parsed = int(value)
     except ValueError:
         return None
+    if parsed < 0 or parsed > 2_000_000_000:
+        return None
+    return parsed
+
+
+def _reset_at(value: str | None, *, now: datetime) -> datetime | None:
+    if value is None:
+        return None
+    if len(value) > 80:
+        return None
+    compact = value.strip().lower()
+    try:
+        numeric = float(compact)
+    except ValueError:
+        numeric = -1
+    if 0 <= numeric <= 86_400:
+        return now + timedelta(seconds=numeric)
+    if numeric > 1_000_000_000:
+        try:
+            parsed = datetime.fromtimestamp(numeric, tz=UTC)
+        except (OverflowError, OSError, ValueError):
+            return None
+        return parsed if parsed >= now - timedelta(minutes=1) else None
+    duration = _duration_seconds(compact)
+    if duration is not None:
+        return now + timedelta(seconds=duration)
+    try:
+        parsed_date = parsedate_to_datetime(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if parsed_date.tzinfo is None:
+        parsed_date = parsed_date.replace(tzinfo=UTC)
+    return parsed_date.astimezone(UTC)
+
+
+def _duration_seconds(value: str) -> float | None:
+    matches = tuple(re.finditer(r"(\d+(?:\.\d+)?)\s*(ms|s|m|h)", value, flags=re.IGNORECASE))
+    matched_text = "".join(match.group(0) for match in matches).replace(" ", "")
+    if not matches or matched_text != value.replace(" ", ""):
+        return None
+    multipliers = {"ms": 0.001, "s": 1.0, "m": 60.0, "h": 3600.0}
+    total = sum(float(match.group(1)) * multipliers[match.group(2).lower()] for match in matches)
+    if total < 0 or total > 86_400:
+        return None
+    return total
 
 
 def _malformed_failure() -> LLMProviderUnavailable:
