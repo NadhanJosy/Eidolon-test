@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -68,6 +69,67 @@ async def test_groq_non_streaming_uses_server_side_chat_completions_contract() -
     assert generation.model == MODEL
     assert generation.finish_reason == "stop"
     assert generation.usage == TokenUsage(42, 4, 46)
+
+
+async def test_groq_normalizes_quota_headers_without_exposing_raw_values() -> None:
+    async def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            headers={
+                "x-ratelimit-remaining-requests": "17",
+                "x-ratelimit-remaining-tokens": "4096",
+                "x-ratelimit-reset-requests": "2m3.5s",
+                "x-ratelimit-reset-tokens": "5m",
+                "retry-after": "4",
+                "x-private-provider-header": "must-not-cross-contract",
+            },
+            json={
+                "model": MODEL,
+                "choices": [{"message": {"content": "Quota-safe."}, "finish_reason": "stop"}],
+            },
+        )
+
+    observed_at = datetime.now(UTC)
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    try:
+        generation = await provider(client).generate("prompt")
+    finally:
+        await client.aclose()
+
+    assert generation.quota.remaining_requests == 17
+    assert generation.quota.remaining_tokens == 4096
+    assert generation.quota.reset_at is not None
+    assert generation.quota.reset_at >= observed_at + timedelta(minutes=4, seconds=59)
+    assert generation.quota.retry_after_seconds == 4
+    assert "private" not in repr(generation.quota).casefold()
+
+
+async def test_groq_ignores_malformed_quota_headers_safely() -> None:
+    async def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            headers={
+                "x-ratelimit-remaining-requests": "-2",
+                "x-ratelimit-remaining-tokens": "not-a-number",
+                "x-ratelimit-reset-requests": "someday",
+                "retry-after": "forever",
+            },
+            json={
+                "model": MODEL,
+                "choices": [{"message": {"content": "Still safe."}, "finish_reason": "stop"}],
+            },
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    try:
+        generation = await provider(client).generate("prompt")
+    finally:
+        await client.aclose()
+
+    assert generation.quota.remaining_requests is None
+    assert generation.quota.remaining_tokens is None
+    assert generation.quota.reset_at is None
+    assert generation.quota.retry_after_seconds is None
 
 
 async def test_groq_structured_generation_uses_strict_bounded_schema() -> None:
@@ -244,6 +306,13 @@ async def test_groq_quota_exhaustion_has_distinct_safe_failure() -> None:
     async def handler(_: httpx.Request) -> httpx.Response:
         return httpx.Response(
             429,
+            headers={
+                "x-ratelimit-remaining-requests": "0",
+                "x-ratelimit-remaining-tokens": "0",
+                "x-ratelimit-reset-requests": "1m",
+                "retry-after": "30",
+                "x-private-provider-header": "must-not-cross-contract",
+            },
             json={"error": {"message": "Daily quota exhausted", "type": "quota"}},
         )
 
@@ -256,6 +325,11 @@ async def test_groq_quota_exhaustion_has_distinct_safe_failure() -> None:
 
     assert caught.value.failure_type == "quota_exhausted"
     assert caught.value.retryable is False
+    assert caught.value.quota.remaining_requests == 0
+    assert caught.value.quota.remaining_tokens == 0
+    assert caught.value.quota.reset_at is not None
+    assert caught.value.quota.retry_after_seconds == 30
+    assert "private" not in repr(caught.value.quota).casefold()
 
 
 async def test_groq_context_overflow_has_distinct_safe_failure() -> None:

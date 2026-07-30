@@ -27,6 +27,7 @@ from app.services.continuity import (
     select_proactive_thread,
 )
 from app.services.conversation_privacy import conversation_is_private, message_is_private
+from app.services.inference_governor import governor_operation
 from app.services.relationship import active_relationship_boundaries
 from app.services.safety import is_blocked_content
 
@@ -496,14 +497,18 @@ async def create_inactivity_proactive_message(
             content,
             relationship_posture,
         )
-    generation = await _generate_proactive_content(
-        provider,
-        character=character,
-        label=str(variant["label"]),
-        fallback=content,
-        relationship_posture=relationship_posture,
-        active_boundary=_proactive_boundary_prompt(active_boundaries),
-    )
+    async with governor_operation(
+        user_id=conversation.user_id,
+        purpose="proactive",
+    ):
+        generation = await _generate_proactive_content(
+            provider,
+            character=character,
+            label=str(variant["label"]),
+            fallback=content,
+            relationship_posture=relationship_posture,
+            active_boundary=_proactive_boundary_prompt(active_boundaries),
+        )
     if reject_user_returns_after is not None:
         newer_user_message = (
             await session.execute(
@@ -575,7 +580,9 @@ async def _generate_proactive_content(
                 active_boundary=active_boundary,
             )
         )
-    except LLMProviderUnavailable:
+    except LLMProviderUnavailable as exc:
+        if exc.failure_type == "capacity_exhausted":
+            raise
         return _fallback_generation(fallback, "provider_unavailable")
     except Exception:  # noqa: BLE001 - proactive notes must degrade to safe local copy
         logger.warning("Proactive note generation failed for provider %s.", provider.name)

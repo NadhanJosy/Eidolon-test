@@ -206,6 +206,15 @@ Required production settings:
 | `LLM_FALLBACK_CHAIN` | Optional ordered, deduplicated `provider:model` route; every production target must use `groq` |
 | `LLM_MAX_CONCURRENCY` / `LLM_QUEUE_TIMEOUT_SECONDS` | Bounded provider work and queue wait |
 | `LLM_CIRCUIT_FAILURE_THRESHOLD` / `LLM_CIRCUIT_COOLDOWN_SECONDS` | Bounded availability-failure circuit |
+| `REGISTRATION_POLICY` | `open`, `closed`, or PostgreSQL-serialized `single_owner` |
+| `FREE_TIER_GOVERNOR_MODE` | `disabled`, `observe_only`, or `enforced`; see the enablement procedure below |
+| `FREE_TIER_DAILY_PROVIDER_REQUESTS` | Hard UTC-day external-request ceiling; positive in enforced mode |
+| `FREE_TIER_DAILY_INPUT_TOKENS` / `FREE_TIER_DAILY_OUTPUT_TOKENS` | Hard UTC-day token ceilings; both positive in enforced mode |
+| `FREE_TIER_USER_DAILY_INTERACTIVE_TURNS` | Per-owner UTC-day interactive operation ceiling; positive in enforced mode |
+| `FREE_TIER_USER_CONCURRENT_GENERATIONS` | Per-owner active interactive operation ceiling |
+| `FREE_TIER_*_RESERVE` | Request/input/output reserves for interactive, repair, and memory priority tiers |
+| `FREE_TIER_RESERVATION_TTL_SECONDS` | Recovery lease for interrupted reservations/operations; at least the provider timeout |
+| `FREE_TIER_USAGE_RETENTION_DAYS` | Short retention for completed governor state and old buckets |
 | `COGNITION_MODE` | `selective` by default; `off` or `all` only intentionally |
 | `COGNITION_MAX_OUTPUT_TOKENS` | Bounded structured-output allowance, `128..2000` |
 | `EMBEDDING_PROVIDER` / `EMBEDDING_MODEL` | Built-in `local` / `local-feature-v1` profile |
@@ -236,6 +245,45 @@ uses comma-separated targets and supersedes the retained legacy
 rejects malformed targets, ambiguous legacy/new fallback combinations,
 unbounded retry/concurrency/circuit values, remote embeddings, mock fallbacks
 from a live provider, and every non-Groq production route.
+
+### Enabling the free-tier governor
+
+The checked-in default is `disabled`, which preserves existing generation
+behaviour. This is intentional: provider free-tier policies are external,
+changeable limits, so the repository cannot safely invent production numbers.
+
+To enable the governor:
+
+1. Read the current provider account/model policy and choose application
+   request, input-token, and output-token ceilings below every applicable
+   provider limit. Leave margin for provider-side accounting differences.
+2. Set a positive per-owner daily interactive-turn ceiling and a bounded
+   concurrent-generation ceiling.
+3. Allocate request/input/output reserves so conversation capacity has priority
+   over repair, memory, and proactive prose. The combined protected reserves
+   for each dimension must remain below its hard ceiling.
+4. Run `observe_only` through representative complete, SSE, exact retry,
+   reroll, edit, cognition, proactive, retry, and fallback paths. Inspect
+   owner-scoped `/debug/governor` with debug routes deliberately enabled.
+5. Switch to `enforced` only after the observed request/token mix and reset
+   timing fit the chosen margins. Startup rejects missing/invalid hard
+   ceilings.
+
+Admission and reconciliation are serialized in PostgreSQL across workers.
+Every actual external retry or fallback is a separate reservation. Input is
+reserved with a conservative UTF-8-size allowance, output uses the request's
+maximum completion allowance, normalized provider usage replaces each reserve
+when available, and missing usage keeps the conservative charge. Safe
+remaining/reset headers may tighten admission, but never raise the configured
+application ceiling. Interrupted reservations keep their daily charge while
+their concurrency lease expires, preventing a restart from restoring spent
+capacity.
+
+`enforced` prevents this application from admitting work that crosses its
+configured ceilings. It cannot guarantee that an external service remains free:
+provider policies, account-wide traffic outside Eidolon, billing configuration,
+and platform/database usage remain operator responsibilities. Keep independent
+cloud budget/quota alerts and bounded Cloud Run settings.
 
 Use Secret Manager/Cloud Run secret bindings for database, provider, and JWT
 values. When deploying a new image, preserve the service account, secret
@@ -370,6 +418,10 @@ tiers and model availability can change.
 - keep Cloud Run max instances and database pools bounded,
 - keep prompts and output limits bounded,
 - keep routing concurrency, retries, fallback depth, and circuit cooldowns bounded,
+- enable enforced inference admission only with reviewed positive ceilings and
+  priority reserves; use observe-only evidence before enforcement,
+- close or serialize registration when the personal deployment should not
+  accept arbitrary new owners,
 - set cloud budget/quota notifications outside the repository,
 - monitor provider/database quotas and current model availability,
 - do not assume a preview, retry loop, scheduler change, or live test is free,
@@ -383,9 +435,14 @@ tiers and model availability can change.
   unavailable; inspect bounded platform logs and Supabase/session-pooler state.
 - Provider readiness fails: inspect `/health/llm?task=conversation` and the
   affected task route for the safe route summary,
-  adapter readiness, circuit state, health score, and bounded usage counters;
-  then verify secret binding, configured model availability, quota, and timeout
-  without exposing the key.
+  adapter readiness, circuit state, and health score; then verify secret
+  binding, configured model availability, quota, and timeout without exposing
+  the key. Public health intentionally excludes usage and quota state.
+- Generation returns capacity exhaustion: keep the accepted user turn, respect
+  `Retry-After` or the SSE retry field, and inspect authenticated
+  `/debug/governor` when debug routes are intentionally enabled. Do not raise a
+  hard ceiling until the current provider policy and independent account usage
+  have been reviewed.
 - Frontend build rejects API URL: set the public Cloudflare build variable and
   trigger a new build.
 - Browser CORS failure: compare the browser `Origin` exactly with `WEB_ORIGIN`

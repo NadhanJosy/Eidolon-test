@@ -45,7 +45,8 @@ The backend owns state. The model generates prose.
 
 Provider conversation storage is not durable product memory. PostgreSQL owns
 accounts, sessions, companions, conversations, messages, memories, episodes,
-continuity threads, relationships, diagnostic events, and scheduled work.
+continuity threads, relationships, inference usage/reservations, diagnostic
+events, and scheduled work.
 
 ## Frontend boundary
 
@@ -109,6 +110,9 @@ See [DATA_MODEL.md](DATA_MODEL.md) for the logical model.
 
 1. Registration or login validates the browser origin and applies
    PostgreSQL-backed throttles.
+   Registration also applies the configured `open`, `closed`, or
+   transaction-serialized `single_owner` policy without disclosing existing
+   account state.
 2. The API returns a short-lived HS256 access token in JSON.
 3. The API sets an opaque refresh token in the host-only `eidolon_refresh`
    HttpOnly cookie scoped to `/auth`.
@@ -135,7 +139,9 @@ block refresh; same-site custom subdomains are the durable solution.
    including the desired effect, evidence focus, truth posture, and ending.
 6. Resolve the conversation task through the validated capability registry,
    apply the route's safest full/compact profile, input budget, and output
-   reserve, then call the bounded provider route.
+   reserve, acquire the PostgreSQL-backed user generation lease, and atomically
+   reserve configured daily request/input/output capacity before each real
+   external provider attempt.
 7. For SSE, emit `message_start`, hold and validate a short first fragment,
    emit screened `token` events, then `message_done`; one recoverable quality
    defect can regenerate before the bad fragment is emitted.
@@ -158,7 +164,9 @@ A failed or cancelled generation keeps the accepted user message retryable and
 stores no partial assistant message. A pre-output context overflow gets one
 compact retry. A weak primary response gets one repair attempt, routed to the
 configured fallback when available; persistent defects fail retryably. Reroll
-and latest-turn edit use the same orchestration and safety path.
+and latest-turn edit use the same orchestration and safety path. Enforced
+capacity exhaustion returns a private provider-neutral `429`/terminal SSE error
+with bounded retry timing; it never invents provider output.
 
 ## Prompt and cognition boundary
 
@@ -218,6 +226,8 @@ The proactive flow is:
 4. the worker locks and revalidates the candidate, source, current
    conversation, controls, timing, relationship posture, cooldown/cap, and
    relevance score before requesting prose;
+   free-tier admission defers the job to the next UTC window before prose when
+   protected capacity is constrained;
 5. generation and message persistence occur in the same transaction, followed
    by `generated` and `delivered` lifecycle events;
 6. inbox/conversation reads, dismissals, replies, deletion, expiry, opt-out, and
@@ -256,15 +266,41 @@ never switches providers after streamed prose has reached the client.
 
 Shared provider runtimes bound queued concurrency and open a cooldown circuit
 after repeated availability failures. Health calls still probe the adapter and
-add only safe circuit, reliability, latency, usage, and route state. Completed
-and failed turns keep bounded task, policy, attempt, retry, fallback, latency,
-token-usage, and quality metadata without prompt or response prose.
+return only a public safe readiness/circuit subset, never usage or quota state.
+Completed and failed turns keep bounded task, policy, attempt, retry, fallback,
+latency, token-usage, and quality metadata without prompt or response prose.
 
 - `mock`: deterministic, external-call-free development and test provider
 - `groq`: active production provider using backend-only OpenAI-compatible HTTP
 - `ollama`: optional HTTP adapter for local/self-hosted experimentation
 
 Automated tests mock live-provider HTTP. A real Groq smoke test is opt-in.
+
+## Free-tier inference governor
+
+The governor is disabled by default for backward compatibility and can run in
+`observe_only` or `enforced` mode. PostgreSQL is authoritative across Cloud Run
+instances and restarts:
+
+- UTC-day buckets track safe global, user, and task request/token totals plus
+  suppression and recovery counts;
+- a row is reserved before every real external provider attempt, including
+  retries and fallbacks, then reconciled to normalized usage; missing usage
+  retains the conservative estimate;
+- expiring operation rows serialize per-user daily interactive turns and
+  concurrent complete/SSE/reroll/retry/edit generation;
+- a shared advisory lock makes admission and counter changes atomic;
+- stale reservations/leases become abandoned after a bounded TTL, retain their
+  conservative daily charge, and age out after bounded retention.
+
+Capacity is hierarchical: proactive prose preserves memory, repair, and
+interactive reserves; memory preserves repair and interactive reserves; repair
+preserves interactive capacity; conversation may use the configured hard
+ceiling. Safe normalized Groq remaining/reset/retry signals may tighten
+admission, but application ceilings remain authoritative. Optional safe quality
+repair may return the already accepted initial reply; hard response validation
+is never skipped. Post-turn cognition degrades to deterministic extraction, and
+proactive work defers before generation.
 
 ## Deployment boundary
 

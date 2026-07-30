@@ -84,6 +84,7 @@ def _managed_provider(
         circuit_cooldown_seconds=settings.llm_circuit_cooldown_seconds,
         max_retries=settings.llm_max_retries,
         retry_base_seconds=settings.llm_retry_base_seconds,
+        settings=settings,
     )
 
 

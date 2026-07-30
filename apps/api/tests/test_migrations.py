@@ -1,7 +1,12 @@
 from __future__ import annotations
 
+import asyncio
+from pathlib import Path
+
+from alembic.config import Config
 from sqlalchemy import text
 
+from alembic import command
 from app.db.session import engine
 
 
@@ -151,8 +156,48 @@ async def test_database_is_at_head_with_level2_columns() -> None:
                 text("select to_regclass('public.login_throttles') is not null")
             )
         ).scalar_one()
+        governor_tables = {
+            row[0]
+            for row in (
+                await connection.execute(
+                    text(
+                        "select table_name from information_schema.tables "
+                        "where table_schema = 'public' "
+                        "and table_name like 'inference_%'"
+                    )
+                )
+            )
+        }
+        governor_bucket_columns = {
+            row[0]
+            for row in (
+                await connection.execute(
+                    text(
+                        "select column_name from information_schema.columns "
+                        "where table_name = 'inference_usage_buckets'"
+                    )
+                )
+            )
+        }
 
-    assert revision == "0014_proactive_presence"
+    assert revision == "0015_free_tier_governor"
+    assert governor_tables == {
+        "inference_generation_operations",
+        "inference_reservations",
+        "inference_usage_buckets",
+    }
+    assert {
+        "user_id",
+        "window_started_at",
+        "scope_type",
+        "scope_key",
+        "task",
+        "request_count",
+        "input_tokens",
+        "output_tokens",
+        "suppression_count",
+        "recovery_count",
+    }.issubset(governor_bucket_columns)
     assert {
         "importance",
         "pinned",
@@ -260,3 +305,36 @@ async def test_database_is_at_head_with_level2_columns() -> None:
         "updated_at",
     } == continuity_thread_columns
     assert legacy_login_throttle_exists is False
+
+
+async def test_free_tier_governor_migration_downgrades_and_reupgrades() -> None:
+    config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+    await engine.dispose()
+    try:
+        await asyncio.to_thread(command.downgrade, config, "0014_proactive_presence")
+        async with engine.connect() as connection:
+            revision = (
+                await connection.execute(text("select version_num from alembic_version"))
+            ).scalar_one()
+            reservations_exist = (
+                await connection.execute(
+                    text("select to_regclass('public.inference_reservations') is not null")
+                )
+            ).scalar_one()
+        assert revision == "0014_proactive_presence"
+        assert reservations_exist is False
+    finally:
+        await engine.dispose()
+        await asyncio.to_thread(command.upgrade, config, "head")
+
+    async with engine.connect() as connection:
+        revision = (
+            await connection.execute(text("select version_num from alembic_version"))
+        ).scalar_one()
+        reservations_exist = (
+            await connection.execute(
+                text("select to_regclass('public.inference_reservations') is not null")
+            )
+        ).scalar_one()
+    assert revision == "0015_free_tier_governor"
+    assert reservations_exist is True

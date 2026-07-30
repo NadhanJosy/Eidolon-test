@@ -74,6 +74,11 @@ bounded correction directive; the rejected prose is never fed back. A
 persistent failure preserves the accepted user turn for retry and does not
 substitute fabricated live-provider text.
 
+Capacity protection may skip an optional style/quality repair only when the
+initial reply has already passed every hard output check. A safety, privacy,
+truthfulness, or identity failure still requires repair or fails retryably; the
+governor cannot turn a rejected response into an accepted one.
+
 Safety direction stays separate from character identity and voice. A safe reply
 must still follow the companion's stable behavioural rules; hard boundaries do
 not authorize generic refusal language, manipulation, moralising, or a collapse
@@ -171,6 +176,11 @@ repair. It must not:
 - Browser auth requests validate exact configured origins.
 - Login/registration throttles store secret HMAC fingerprints rather than raw
   attempted identity or client-address text.
+- Registration can be deliberately open, closed, or limited to one serialized
+  first owner; all policies retain bounded anti-abuse throttling and generic
+  failure text.
+- Interactive generation is bounded per owner and globally in PostgreSQL so
+  concurrent workers cannot bypass configured ceilings.
 - Guessed IDs must not expose another user's resources.
 
 ## Data minimization
@@ -189,6 +199,13 @@ bounded provider/model labels, categorical task/policy/outcome fields, latency,
 token counts, retry/fallback counts, and quality signals. They never copy
 prompt, response, memory, or relationship prose. Durable diagnostic events are
 owner-scoped and retention-capped.
+
+Inference-governor rows contain UTC windows, opaque operation/attempt keys,
+bounded provider/model labels, counters, and reservation state only. They do
+not contain prompt or response content, raw provider headers, keys, URLs, or
+provider bodies. Public health routes expose readiness and safe route posture,
+not quotas or usage; bounded governor counters require authentication and the
+debug-route gate.
 
 ## Privacy modes
 
@@ -216,4 +233,8 @@ Coverage must include:
 - structured-cognition evidence/polarity rejection, adult-scope isolation, and
   truthful committed-change receipts
 - exports and diagnostics excluding secret/private implementation material
+- concurrent registration/generation limits, owner isolation, UTC reset, and
+  governor rows excluding content and raw headers
+- safety failures never bypassing mandatory repair when optional repair
+  capacity is unavailable
 - proactive generation rejection and safe fallback

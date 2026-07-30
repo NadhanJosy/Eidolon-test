@@ -16,6 +16,7 @@ MAX_DIAGNOSTIC_EVENTS_PER_USER = 100
 
 DiagnosticCode = Literal[
     "authentication",
+    "capacity_exhausted",
     "context_overflow",
     "empty_response",
     "generation_failed",
@@ -33,6 +34,7 @@ SAFE_MESSAGES: dict[DiagnosticCode, str] = {
     "provider_unavailable": "The configured text provider was unavailable.",
     "generation_failed": "Reply generation ended unexpectedly.",
     "authentication": "The configured text provider rejected its credentials.",
+    "capacity_exhausted": "The configured daily inference capacity was exhausted.",
     "context_overflow": "The provider context limit was reached.",
     "empty_response": "The provider returned no response text.",
     "malformed_response": "The provider returned an unreadable response.",

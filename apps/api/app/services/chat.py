@@ -38,6 +38,7 @@ from app.services.conversation_privacy import (
 )
 from app.services.conversation_scenario import set_conversation_scenario
 from app.services.generation import generate_checked_reply
+from app.services.inference_governor import governor_operation
 from app.services.jobs import create_job
 from app.services.memory import (
     memory_preferences_from_boundaries,
@@ -505,6 +506,7 @@ async def complete_assistant_message(
     update_relationship_state: bool = True,
     response_evaluation: ResponseEvaluation | None = None,
     repair_attempted: bool = False,
+    repair_suppressed: bool = False,
     initial_quality_violations: tuple[str, ...] = (),
     context_compacted: bool = False,
 ) -> Message:
@@ -559,6 +561,7 @@ async def complete_assistant_message(
             "response_quality": {
                 **response_evaluation.metadata(),
                 "repair_attempted": repair_attempted,
+                "repair_suppressed": repair_suppressed,
                 "initial_violations": list(initial_quality_violations[:8]),
                 "context_compacted": context_compacted,
             },
@@ -814,11 +817,12 @@ async def edit_latest_user_turn(
         generation_kind="edit",
     )
     generation_started = perf_counter()
-    checked_generation = await generate_checked_reply(
-        provider,
-        prompt=prompt.prompt,
-        context=prompt.response_check_context,
-    )
+    async with governor_operation(user_id=user.id, purpose="interactive"):
+        checked_generation = await generate_checked_reply(
+            provider,
+            prompt=prompt.prompt,
+            context=prompt.response_check_context,
+        )
     generation = checked_generation.generation
     latency_ms = _elapsed_ms(generation_started)
     assistant_message = await complete_assistant_message(
@@ -836,6 +840,7 @@ async def edit_latest_user_turn(
         update_relationship_state=False,
         response_evaluation=checked_generation.evaluation,
         repair_attempted=checked_generation.repair_attempted,
+        repair_suppressed=checked_generation.repair_suppressed,
         initial_quality_violations=checked_generation.initial_violations,
         context_compacted=checked_generation.context_compacted,
     )
@@ -898,11 +903,12 @@ async def run_chat(
     await session.refresh(user_message)
     generation_started = perf_counter()
     try:
-        checked_generation = await generate_checked_reply(
-            provider,
-            prompt=prompt.prompt,
-            context=prompt.response_check_context,
-        )
+        async with governor_operation(user_id=user.id, purpose="interactive"):
+            checked_generation = await generate_checked_reply(
+                provider,
+                prompt=prompt.prompt,
+                context=prompt.response_check_context,
+            )
         generation = checked_generation.generation
         latency_ms = _elapsed_ms(generation_started)
         assistant_message = await complete_assistant_message(
@@ -919,6 +925,7 @@ async def run_chat(
             first_token_ms=latency_ms,
             response_evaluation=checked_generation.evaluation,
             repair_attempted=checked_generation.repair_attempted,
+            repair_suppressed=checked_generation.repair_suppressed,
             initial_quality_violations=checked_generation.initial_violations,
             context_compacted=checked_generation.context_compacted,
         )
@@ -1011,11 +1018,12 @@ async def reroll_assistant_message(
         provider_prompt_chars=len(reroll_prompt),
     )
     generation_started = perf_counter()
-    checked_generation = await generate_checked_reply(
-        provider,
-        prompt=reroll_prompt,
-        context=prompt.response_check_context,
-    )
+    async with governor_operation(user_id=user.id, purpose="interactive"):
+        checked_generation = await generate_checked_reply(
+            provider,
+            prompt=reroll_prompt,
+            context=prompt.response_check_context,
+        )
     generation = checked_generation.generation
     latency_ms = _elapsed_ms(generation_started)
     content = generation.content
@@ -1047,6 +1055,7 @@ async def reroll_assistant_message(
             "response_quality": {
                 **response_evaluation.metadata(),
                 "repair_attempted": checked_generation.repair_attempted,
+                "repair_suppressed": checked_generation.repair_suppressed,
                 "initial_violations": list(checked_generation.initial_violations[:8]),
                 "context_compacted": checked_generation.context_compacted,
             },

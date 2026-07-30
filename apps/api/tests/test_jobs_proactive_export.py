@@ -7,10 +7,10 @@ import pytest
 from helpers import auth_headers, register_user
 from httpx import AsyncClient
 from pytest import MonkeyPatch
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 
 from app.config import Settings
-from app.db.session import AsyncSessionLocal
+from app.db.session import AsyncSessionLocal, engine
 from app.llm.base import LLMGeneration, LLMProviderUnavailable
 from app.models import (
     Character,
@@ -33,7 +33,7 @@ from app.services.proactive import (
     proactive_deferred_until,
     proactive_initial_run_at,
 )
-from app.services.scheduler import process_due_jobs
+from app.services.scheduler import SCHEDULER_ADVISORY_LOCK_KEY, process_due_jobs
 
 
 async def test_job_claim_and_done() -> None:
@@ -261,6 +261,17 @@ class _UnavailableProactiveProvider:
         raise LLMProviderUnavailable("Local model unavailable for test.")
 
 
+class _CapacityExhaustedProactiveProvider:
+    name = "capacity-test"
+    model = "capacity-test"
+
+    async def generate(self, prompt: str) -> LLMGeneration:
+        raise LLMProviderUnavailable(
+            failure_type="capacity_exhausted",
+            retry_after_seconds=60,
+        )
+
+
 class _UnsafeProactiveProvider:
     name = "unsafe-test"
     model = "unsafe-test"
@@ -413,6 +424,74 @@ async def test_scheduler_uses_safe_fallback_when_proactive_generation_fails(
         assert proactive_message.metadata_json["provider"] == "system"
         assert proactive_message.metadata_json["generation_source"] == "fallback"
         assert proactive_message.metadata_json["generation_reason"] == expected_reason
+
+
+async def test_scheduler_defers_proactive_generation_when_capacity_is_protected(
+    client: AsyncClient,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    headers = await auth_headers(client)
+    conversation = (await client.post("/conversations", json={}, headers=headers)).json()
+    chat = await client.post(
+        "/chat/messages",
+        json={"conversation_id": conversation["id"], "content": "A quiet hello."},
+        headers=headers,
+    )
+    assert chat.status_code == 200
+
+    async with AsyncSessionLocal() as session:
+        await create_journal(
+            session,
+            uuid.UUID(conversation["user_id"]),
+            uuid.UUID(conversation["character_id"]),
+            conversation_id=uuid.UUID(conversation["id"]),
+            title="A quiet shared beginning",
+            summary="The user and companion shared a calm first hello.",
+            journal_type="grounded_episode",
+            importance=0.82,
+            metadata_json={"source": "grounded_cognition_v1", "grounded": True},
+        )
+        job = await create_job(
+            session,
+            job_type="proactive_thinking_of_you",
+            run_at=utc_now() - timedelta(minutes=1),
+            user_id=uuid.UUID(conversation["user_id"]),
+            character_id=uuid.UUID(conversation["character_id"]),
+            payload_json={
+                "conversation_id": conversation["id"],
+                "cooldown_hours": 24,
+                "source": "capacity-test",
+            },
+        )
+        job_id = job.id
+        await session.commit()
+
+    monkeypatch.setattr(
+        scheduler_service,
+        "get_llm_provider",
+        lambda settings, **_: _CapacityExhaustedProactiveProvider(),
+        raising=False,
+    )
+    async with AsyncSessionLocal() as session:
+        assert await process_due_jobs(session, worker_id="capacity-worker") == 1
+        await session.commit()
+
+    async with AsyncSessionLocal() as session:
+        stored_job = await session.get(ScheduledJob, job_id)
+        assert stored_job is not None
+        assert stored_job.status == "pending"
+        assert stored_job.payload_json["result"] == "deferred_for_free_tier_capacity"
+        assert stored_job.payload_json["defer_reason"] == "free_tier_capacity"
+        assert stored_job.run_at > utc_now()
+        proactive_count = await session.scalar(
+            select(func.count())
+            .select_from(Message)
+            .where(
+                Message.conversation_id == uuid.UUID(conversation["id"]),
+                Message.metadata_json["proactive"].as_boolean().is_(True),
+            )
+        )
+        assert proactive_count == 0
 
 
 async def test_scheduler_skips_proactive_job_when_user_returned_after_queue(
@@ -1683,10 +1762,21 @@ async def test_background_tick_respects_process_advisory_lock() -> None:
         job_id = job.id
         await session.commit()
 
-    await scheduler_service._run_scheduler_tick(
-        settings=Settings(enable_scheduler=False),
-        worker_id="background-worker",
-    )
+    async with engine.connect() as scheduler_guard:
+        await scheduler_guard.execute(
+            text("SELECT pg_advisory_lock(:lock_key)"),
+            {"lock_key": SCHEDULER_ADVISORY_LOCK_KEY},
+        )
+        try:
+            await scheduler_service._run_scheduler_tick(
+                settings=Settings(enable_scheduler=False),
+                worker_id="background-worker",
+            )
+        finally:
+            await scheduler_guard.execute(
+                text("SELECT pg_advisory_unlock(:lock_key)"),
+                {"lock_key": SCHEDULER_ADVISORY_LOCK_KEY},
+            )
 
     async with AsyncSessionLocal() as session:
         stored_job = await session.get(ScheduledJob, job_id)

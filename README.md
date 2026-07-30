@@ -28,7 +28,7 @@ refresh tokens never belong in frontend code.
 ## Capabilities
 
 - local account registration, login, rotating HttpOnly refresh sessions, and
-  PostgreSQL-backed throttling
+  PostgreSQL-backed throttling with open, closed, or single-owner registration
 - multiple authored companions and conversations
 - exact Server-Sent Events token streaming with stop/retry/reroll/edit support
 - evidence-grounded post-turn cognition with selective Living Memory, durable
@@ -42,6 +42,8 @@ refresh tokens never belong in frontend code.
   separately scoped optional adult continuity
 - PostgreSQL-backed scheduled cognition and earned proactive notes anchored to
   real shared moments, open threads, or milestones
+- PostgreSQL-backed inference admission with UTC-day request/token ceilings,
+  per-owner generation limits, priority reserves, and deterministic degradation
 - structural adult-mode gates and non-negotiable hard safety boundaries
 - owner-scoped Debug visibility without raw prompts or secrets
 - private data export, scoped cleanup, and account erasure
@@ -161,7 +163,11 @@ Backend settings are documented with safe placeholders in `.env.example`.
 Frontend settings are in `apps/web/.env.example`.
 The backend example includes validated task routing, ordered fallback,
 context/output limits, concurrency, retry, and circuit-breaker controls; blank
-task overrides keep the single configured provider/model path.
+task overrides keep the single configured provider/model path. It also
+documents registration policy and the persistent free-tier governor. The
+governor is disabled by default; operators must select reviewed ceilings below
+the provider's current policy, observe representative traffic, and retain
+independent cloud budget/quota controls before enabling enforcement.
 
 Local files are ignored by Git:
 

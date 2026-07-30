@@ -42,6 +42,7 @@ class Settings(BaseSettings):
     registration_max_attempts: int = 5
     registration_attempt_window_seconds: int = 900
     registration_block_seconds: int = 900
+    registration_policy: str = "open"
 
     llm_provider: str = "groq"
     llm_temperature: float = 0.8
@@ -66,6 +67,23 @@ class Settings(BaseSettings):
     llm_circuit_cooldown_seconds: int = 30
     cognition_mode: str = "selective"
     cognition_max_output_tokens: int = 700
+    free_tier_governor_mode: str = "disabled"
+    free_tier_daily_provider_requests: int = 0
+    free_tier_daily_input_tokens: int = 0
+    free_tier_daily_output_tokens: int = 0
+    free_tier_user_daily_interactive_turns: int = 0
+    free_tier_user_concurrent_generations: int = 1
+    free_tier_interactive_request_reserve: int = 0
+    free_tier_interactive_input_token_reserve: int = 0
+    free_tier_interactive_output_token_reserve: int = 0
+    free_tier_repair_request_reserve: int = 0
+    free_tier_repair_input_token_reserve: int = 0
+    free_tier_repair_output_token_reserve: int = 0
+    free_tier_memory_request_reserve: int = 0
+    free_tier_memory_input_token_reserve: int = 0
+    free_tier_memory_output_token_reserve: int = 0
+    free_tier_reservation_ttl_seconds: int = 900
+    free_tier_usage_retention_days: int = 3
 
     groq_api_key: SecretStr | None = None
     groq_base_url: str = "https://api.groq.com/openai/v1"
@@ -247,6 +265,73 @@ class Settings(BaseSettings):
             raise ValueError("COGNITION_MODE must be off, selective, or all.")
         if not 128 <= self.cognition_max_output_tokens <= 2000:
             raise ValueError("COGNITION_MAX_OUTPUT_TOKENS must be between 128 and 2000.")
+        self.free_tier_governor_mode = (
+            self.free_tier_governor_mode.strip()
+            .lower()
+            .replace(
+                "-",
+                "_",
+            )
+        )
+        if self.free_tier_governor_mode not in {"disabled", "observe_only", "enforced"}:
+            raise ValueError("FREE_TIER_GOVERNOR_MODE must be disabled, observe-only, or enforced.")
+        free_tier_ceilings = {
+            "FREE_TIER_DAILY_PROVIDER_REQUESTS": self.free_tier_daily_provider_requests,
+            "FREE_TIER_DAILY_INPUT_TOKENS": self.free_tier_daily_input_tokens,
+            "FREE_TIER_DAILY_OUTPUT_TOKENS": self.free_tier_daily_output_tokens,
+            "FREE_TIER_USER_DAILY_INTERACTIVE_TURNS": (self.free_tier_user_daily_interactive_turns),
+        }
+        for label, value in free_tier_ceilings.items():
+            if not 0 <= value <= 2_000_000_000:
+                raise ValueError(f"{label} must be between 0 and 2000000000.")
+        if self.free_tier_governor_mode == "enforced":
+            missing = [label for label, value in free_tier_ceilings.items() if value == 0]
+            if missing:
+                raise ValueError(
+                    "Enforced free-tier governance requires positive hard ceilings for "
+                    + ", ".join(missing)
+                    + "."
+                )
+        if not 1 <= self.free_tier_user_concurrent_generations <= 16:
+            raise ValueError("FREE_TIER_USER_CONCURRENT_GENERATIONS must be between 1 and 16.")
+        if not 60 <= self.free_tier_reservation_ttl_seconds <= 3600:
+            raise ValueError("FREE_TIER_RESERVATION_TTL_SECONDS must be between 60 and 3600.")
+        if self.free_tier_reservation_ttl_seconds < self.llm_timeout_seconds:
+            raise ValueError(
+                "FREE_TIER_RESERVATION_TTL_SECONDS must not be shorter than LLM_TIMEOUT_SECONDS."
+            )
+        if not 2 <= self.free_tier_usage_retention_days <= 31:
+            raise ValueError("FREE_TIER_USAGE_RETENTION_DAYS must be between 2 and 31.")
+        request_reserves = (
+            self.free_tier_interactive_request_reserve,
+            self.free_tier_repair_request_reserve,
+            self.free_tier_memory_request_reserve,
+        )
+        input_reserves = (
+            self.free_tier_interactive_input_token_reserve,
+            self.free_tier_repair_input_token_reserve,
+            self.free_tier_memory_input_token_reserve,
+        )
+        output_reserves = (
+            self.free_tier_interactive_output_token_reserve,
+            self.free_tier_repair_output_token_reserve,
+            self.free_tier_memory_output_token_reserve,
+        )
+        for label, reserves, ceiling in (
+            (
+                "request",
+                request_reserves,
+                self.free_tier_daily_provider_requests,
+            ),
+            ("input-token", input_reserves, self.free_tier_daily_input_tokens),
+            ("output-token", output_reserves, self.free_tier_daily_output_tokens),
+        ):
+            if any(not 0 <= value <= 2_000_000_000 for value in reserves):
+                raise ValueError(f"Free-tier {label} reserves must be between 0 and 2000000000.")
+            if ceiling > 0 and sum(reserves) >= ceiling:
+                raise ValueError(
+                    f"Combined free-tier {label} reserves must be below the hard ceiling."
+                )
         if self.app_env not in {"development", "testing"}:
             normalized_secret = jwt_secret.casefold()
             if jwt_secret == DEFAULT_JWT_SECRET or any(
@@ -329,6 +414,9 @@ class Settings(BaseSettings):
             raise ValueError("REGISTRATION_ATTEMPT_WINDOW_SECONDS must be between 60 and 86400.")
         if not 60 <= self.registration_block_seconds <= 86400:
             raise ValueError("REGISTRATION_BLOCK_SECONDS must be between 60 and 86400.")
+        self.registration_policy = self.registration_policy.strip().lower().replace("-", "_")
+        if self.registration_policy not in {"open", "closed", "single_owner"}:
+            raise ValueError("REGISTRATION_POLICY must be open, closed, or single-owner.")
         return self
 
     @property

@@ -52,6 +52,26 @@ async def health_llm(
 ) -> dict[str, str]:
     if task == "embedding":
         provider = get_embedding_provider()
-        return await provider.health()
-    provider = get_llm_provider(task=task)
-    return await provider.health()
+        state = await provider.health()
+        return {
+            "status": state.get("status", "degraded"),
+            "provider": state.get("provider", provider.name),
+            "model": state.get("model", provider.model),
+            "configuration": state.get("configuration", "configured"),
+            "readiness": state.get("readiness", "unknown"),
+        }
+    else:
+        provider = get_llm_provider(task=task)
+    state = await provider.health()
+    return {
+        "status": state.get("status", "degraded"),
+        "provider": state.get("provider", provider.name),
+        "model": state.get("model", provider.model),
+        "configuration": state.get("configuration", "configured"),
+        "readiness": state.get("readiness", "unknown"),
+        "task": task,
+        "policy": state.get("policy", "balanced"),
+        "circuit": state.get("circuit", "closed"),
+        "health_score": state.get("health_score", "100"),
+        "route_length": state.get("route_length", "1"),
+    }

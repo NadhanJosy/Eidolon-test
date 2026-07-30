@@ -4,14 +4,17 @@ import asyncio
 from datetime import timedelta
 
 from helpers import auth_headers, register_user
-from httpx import AsyncClient
+from httpx import AsyncClient, Response
 from pytest import MonkeyPatch
 from sqlalchemy import select, update
 
 from app import security as security_module
 from app.api import auth as auth_api
+from app.api import chat as chat_api
+from app.api import conversations as conversations_api
 from app.config import Settings, get_settings
 from app.db.session import AsyncSessionLocal
+from app.llm.base import LLMProviderUnavailable
 from app.models import AuthThrottle, User, utc_now
 from app.security import DUMMY_PASSWORD_HASH, verify_password
 from app.services.auth_session import REFRESH_COOKIE_NAME
@@ -44,7 +47,6 @@ async def test_register_login_me_and_default_character(client: AsyncClient) -> N
         "private_mode_default": False,
         "adult_memory_storage": False,
     }
-
     login = await client.post(
         "/auth/login",
         json={"email": "user@example.com", "password": "good-password"},
@@ -57,6 +59,59 @@ async def test_register_login_me_and_default_character(client: AsyncClient) -> N
     assert "HttpOnly" in set_cookie
     assert "Path=/auth" in set_cookie
     assert "SameSite=lax" in set_cookie
+
+
+async def test_closed_registration_policy_rejects_without_account_disclosure(
+    client: AsyncClient,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    settings = get_settings().model_copy(update={"registration_policy": "closed"})
+    monkeypatch.setattr(auth_api, "get_settings", lambda: settings)
+
+    response = await client.post(
+        "/auth/register",
+        json={
+            "email": "closed-policy@example.com",
+            "password": "good-password",
+            "display_name": "Closed",
+        },
+    )
+
+    assert response.status_code == 403
+    assert response.json() == {"detail": "Account registration is unavailable."}
+    assert "closed-policy@example.com" not in response.text
+
+
+async def test_single_owner_registration_serializes_parallel_first_account_creation(
+    client: AsyncClient,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    settings = get_settings().model_copy(update={"registration_policy": "single_owner"})
+    monkeypatch.setattr(auth_api, "get_settings", lambda: settings)
+
+    async def register(email: str) -> Response:
+        return await client.post(
+            "/auth/register",
+            json={
+                "email": email,
+                "password": "good-password",
+                "display_name": "Owner",
+            },
+        )
+
+    first, second = await asyncio.gather(
+        register("single-owner-first@example.com"),
+        register("single-owner-second@example.com"),
+    )
+
+    assert sorted((first.status_code, second.status_code)) == [201, 403]
+    rejected = first if first.status_code == 403 else second
+    assert rejected.json() == {"detail": "Account registration is unavailable."}
+    assert "single-owner-first@example.com" not in rejected.text
+    assert "single-owner-second@example.com" not in rejected.text
+    async with AsyncSessionLocal() as session:
+        users = (await session.scalars(select(User))).all()
+    assert len(users) == 1
 
 
 async def test_account_profile_update_normalizes_clears_and_rejects_empty_changes(
@@ -1047,6 +1102,138 @@ async def test_stream_persists_final_assistant_without_duplicate(client: AsyncCl
     debug = await client.get(f"/debug/conversation/{conversation_id}", headers=headers)
     assert debug.status_code == 200
     assert debug.json()["last_assembled_context"]["generation_kind"] == "stream"
+
+
+async def test_stream_capacity_failure_keeps_accepted_turn_retryable_without_partial_assistant(
+    client: AsyncClient,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    class CapacityProvider:
+        name = "groq"
+        model = "capacity-test"
+
+        async def stream(self, prompt: str):
+            del prompt
+            raise LLMProviderUnavailable(
+                failure_type="capacity_exhausted",
+                retry_after_seconds=120,
+            )
+            yield  # pragma: no cover
+
+    headers = await auth_headers(client)
+    conversation = await client.post("/conversations", json={}, headers=headers)
+    conversation_id = conversation.json()["id"]
+    monkeypatch.setattr(chat_api, "get_llm_provider", lambda: CapacityProvider())
+
+    async with client.stream(
+        "POST",
+        "/chat/stream",
+        json={"conversation_id": conversation_id, "content": "Keep this turn retryable."},
+        headers=headers,
+    ) as response:
+        text = (await response.aread()).decode()
+
+    assert response.status_code == 200
+    assert "event: message_start" in text
+    assert "event: error" in text
+    assert "event: token" not in text
+    assert '"failure_type": "capacity_exhausted"' in text
+    assert '"retry_after_seconds": 120' in text
+    history = await client.get(f"/conversations/{conversation_id}/messages", headers=headers)
+    assert history.status_code == 200
+    assert [message["role"] for message in history.json()] == ["user"]
+    assert history.json()[0]["metadata_json"]["generation_state"] == "retryable"
+
+
+async def test_capacity_throttle_is_consistent_for_complete_reroll_edit_and_exact_retry(
+    client: AsyncClient,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    class CapacityProvider:
+        name = "groq"
+        model = "capacity-test"
+
+        async def generate(self, prompt: str):
+            del prompt
+            raise LLMProviderUnavailable(
+                failure_type="capacity_exhausted",
+                retry_after_seconds=90,
+            )
+
+        async def stream(self, prompt: str):
+            await self.generate(prompt)
+            yield  # pragma: no cover
+
+    headers = await auth_headers(client)
+    conversation = await client.post("/conversations", json={}, headers=headers)
+    conversation_id = conversation.json()["id"]
+    original = await client.post(
+        "/chat/messages",
+        json={"conversation_id": conversation_id, "content": "Keep the original reply."},
+        headers=headers,
+    )
+    assert original.status_code == 200
+    original_user = original.json()["user_message"]
+    original_assistant = original.json()["assistant_message"]
+    provider = CapacityProvider()
+    monkeypatch.setattr(chat_api, "get_llm_provider", lambda: provider)
+    monkeypatch.setattr(conversations_api, "get_llm_provider", lambda: provider)
+
+    reroll = await client.post(
+        "/chat/reroll",
+        json={
+            "conversation_id": conversation_id,
+            "assistant_message_id": original_assistant["id"],
+        },
+        headers=headers,
+    )
+    assert reroll.status_code == 429
+    assert reroll.headers["retry-after"] == "90"
+
+    edit = await client.patch(
+        f"/conversations/{conversation_id}/messages/{original_user['id']}",
+        json={"content": "Keep the edited turn retryable."},
+        headers=headers,
+    )
+    assert edit.status_code == 429
+    assert edit.headers["retry-after"] == "90"
+
+    complete = await client.post(
+        "/chat/messages",
+        json={"conversation_id": conversation_id, "content": "Save this accepted turn."},
+        headers=headers,
+    )
+    assert complete.status_code == 429
+    assert complete.headers["retry-after"] == "90"
+    history = await client.get(f"/conversations/{conversation_id}/messages", headers=headers)
+    failed_user = history.json()[-1]
+    assert failed_user["role"] == "user"
+    assert failed_user["metadata_json"]["generation_state"] == "retryable"
+
+    async with client.stream(
+        "POST",
+        "/chat/stream",
+        json={
+            "conversation_id": conversation_id,
+            "content": failed_user["content"],
+            "retry_user_message_id": failed_user["id"],
+        },
+        headers=headers,
+    ) as response:
+        retry_body = (await response.aread()).decode()
+    assert response.status_code == 200
+    assert "event: token" not in retry_body
+    assert '"failure_type": "capacity_exhausted"' in retry_body
+    assert '"retry_after_seconds": 90' in retry_body
+
+    preserved = await client.get(f"/conversations/{conversation_id}/messages", headers=headers)
+    assert [message["role"] for message in preserved.json()] == [
+        "user",
+        "assistant",
+        "user",
+    ]
+    assert preserved.json()[0]["content"] == original_user["content"]
+    assert preserved.json()[1]["content"] == original_assistant["content"]
 
 
 async def test_stream_accepts_one_private_turn_without_changing_thread_mode(

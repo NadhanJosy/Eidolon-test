@@ -27,6 +27,7 @@ from app.services.conversation_privacy import (
     message_is_private,
     message_privacy_mode,
 )
+from app.services.inference_governor import governor_snapshot
 from app.services.journal import list_journals
 from app.services.memory import (
     analyze_memory_candidate,
@@ -234,6 +235,13 @@ async def debug_jobs(
         .limit(50)
     )
     return list(result.scalars().all())
+
+
+@router.get("/governor")
+async def debug_governor(
+    user: Annotated[User, Depends(get_current_user)],
+) -> dict[str, object]:
+    return await governor_snapshot(user_id=user.id)
 
 
 @router.post("/conversation/{conversation_id}/proactive", response_model=MessageOut | None)

@@ -10,8 +10,11 @@ first-class living plans/promises/follow-ups, relationship continuity,
 PostgreSQL-backed jobs, evidence-scored proactive candidates, restart-safe
 delivery lifecycles, a controlled in-app notes inbox, separately scoped adult
 continuity, privacy gates, task-aware provider routing with bounded fallback,
-retry, concurrency, circuit, capability, and usage telemetry, debug visibility,
-export/erasure, migrations, CI, and managed production builds.
+retry, concurrency, circuit, capability, and usage telemetry, a
+PostgreSQL-backed free-tier governor with atomic retry/fallback reservations,
+priority degradation, owner concurrency/daily controls, configurable
+registration, debug visibility, export/erasure, migrations, CI, and managed
+production builds.
 
 The roadmap now prioritizes reliability and operational confidence over adding
 more surface area.
@@ -21,7 +24,10 @@ more surface area.
 1. Production safeguards
    - protect `main` with pull requests and required CI checks
    - verify Cloudflare and Cloud Build branch/path filters
-   - confirm budget/quota notifications and bounded instance settings
+   - choose reviewed production governor ceilings below the current provider
+     policy, observe representative traffic, then enable enforcement
+   - confirm independent cloud budget/quota notifications and bounded instance
+     settings; application admission does not replace platform billing controls
    - document the actual production service/project ownership outside source
      without committing identifiers or credentials
 

@@ -23,11 +23,13 @@ behavioural overview.
 | GET | `/health` | Process liveness; does not probe dependencies |
 | GET | `/ready` | Bounded PostgreSQL readiness check |
 | GET | `/health/db` | Explicit database diagnostic |
-| GET | `/health/llm?task=…` | Selected model-task readiness, circuit, health-score, and safe usage diagnostic; defaults to `conversation` |
+| GET | `/health/llm?task=…` | Selected model-task readiness, circuit, and health-score summary; defaults to `conversation` |
 
 Health payloads never include connection strings, credentials, provider bodies,
 exception text, prompts, or message prose. Route health contains bounded
 provider/model labels and categorical status only.
+Usage counters, provider allowance state, and reset timing are not public health
+data.
 
 ## Authentication
 
@@ -43,6 +45,9 @@ provider/model labels and categorical status only.
 Registration requires a normalized email and a 12-256 character passphrase.
 Login and registration apply PostgreSQL-backed throttles before expensive
 password work. Unknown account and wrong-password failures share generic copy.
+Registration policy is configured as `open`, `closed`, or `single_owner`.
+Single-owner mode serializes parallel first-account creation in PostgreSQL;
+policy and duplicate rejections use non-disclosing copy.
 
 Register/login/refresh return an access token plus a user object. Refresh-token
 values are never returned in JSON. A bounded body refresh token remains accepted
@@ -121,6 +126,10 @@ initial fragment before emitting it and may replace one recoverably malformed,
 repetitive, generic, false, or out-of-character attempt with a repaired
 generation. Disconnect/cancellation or persistent generation failure stores no
 partial assistant line; an accepted source user message remains retryable.
+Configured free-tier exhaustion uses `429` with bounded `Retry-After` for JSON
+routes or a terminal SSE error carrying safe `failure_type`, `retryable`, and
+`retry_after_seconds` fields. Complete, SSE, reroll, exact-turn retry, and
+latest-turn edit share the same owner-scoped daily and concurrency controls.
 
 Completed assistant metadata includes a bounded `generation` object with
 provider/model, latency, first-token latency, normalized token usage, finish
@@ -218,6 +227,7 @@ Debug routes exist only when enabled by environment or in development/testing:
 | GET | `/debug/character/{character_id}` | Bounded runtime, relationship, memory, journal, error, and prompt-context summary |
 | GET | `/debug/conversation/{conversation_id}` | Recent messages, memory decisions, and latest validated context manifest |
 | GET | `/debug/jobs` | Recent owned scheduled jobs |
+| GET | `/debug/governor` | Owner-safe mode, capacity posture, UTC reset, global/user/task counters, suppressions, and recoveries |
 | POST | `/debug/conversation/{conversation_id}/proactive` | Force one guarded check-in attempt |
 
 Debug remains authenticated and owner-scoped. Production defaults to disabled.

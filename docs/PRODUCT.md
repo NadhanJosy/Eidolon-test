@@ -33,6 +33,8 @@ state rather than avatars, voice, video, or heavy visual effects.
 
 Users can register, sign in, refresh a session, edit their profile and age-gate
 state, sign out, export their data, and permanently erase their account.
+Operators may keep registration open, close new registration, or serialize a
+single first-owner signup without changing authentication for existing users.
 
 Authentication uses short-lived JWT access tokens held in browser memory and
 rotating opaque refresh tokens stored as hashes in PostgreSQL. The browser
@@ -90,6 +92,12 @@ of mixed feelings, humour, disagreement, and relevant initiative, and willing
 to state uncertainty instead of inventing facts or shared history. The product
 does not require every turn to contain reassurance, advice, a memory callback,
 or a follow-up question.
+
+All complete, streamed, retry, reroll, and edit generation paths share one
+PostgreSQL-backed capacity policy. When the configured free allowance is
+exhausted, accepted user text remains visible and retryable, no partial
+assistant reply is persisted, and the API returns bounded retry timing (the next
+UTC reset for daily exhaustion) instead of silently spending through the limit.
 
 ### Memory and journals
 
@@ -216,15 +224,21 @@ guaranteed at an exact wall-clock instant. The product never claims the
 companion was awake, watching, waiting, thinking, or taking actions outside an
 active application process.
 
+Conversation capacity has priority over optional repair, post-turn cognition,
+and proactive prose. Constrained cognition degrades to the existing
+deterministic grounded path. Constrained proactive work remains pending for the
+next UTC allowance window and does not impersonate live provider output.
+
 ### Diagnostics and data control
 
 Authenticated diagnostic routes expose bounded operational state for the
 current owner, including provider readiness, scheduler status, selected context
 IDs and types, recent safe diagnostic events, memory decisions, relationship
 state, model task/route, fallback and retry outcomes, latency/token summaries,
-quality signals, and jobs. The normal consumer client does not fetch or present
-these diagnostic payloads. Export includes proactive candidates and lifecycle
-events; erasure controls remain in Settings.
+quality signals, jobs, and bounded free-tier-governor posture/counters. Public
+health remains free of quota and usage data. The normal consumer client does not
+fetch or present diagnostic payloads. Export includes proactive candidates and
+lifecycle events; erasure controls remain in Settings.
 
 They must not expose raw prompts, secrets, provider response bodies, stack
 traces, or another user's data.
@@ -300,7 +314,9 @@ The deployed MVP is healthy when a user can authenticate, open or create a
 companion and thread, receive a streamed response, reload into the persisted
 conversation, inspect and control memory/relationship/living-thread data, use
 privacy modes, and export or erase owned data without exposing secrets or
-another user's state.
+another user's state. When the operator enables the free-tier governor, the same
+journey must stop deterministically at configured ceilings without admitting a
+provider request that would cross them.
 
 Engineering acceptance and release checks are defined in
 [OPERATIONS.md](OPERATIONS.md).

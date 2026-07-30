@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     CheckConstraint,
     DateTime,
@@ -89,6 +90,161 @@ class AuthThrottle(Base):
         index=True,
         nullable=False,
     )
+
+
+class InferenceUsageBucket(TimestampMixin, Base):
+    __tablename__ = "inference_usage_buckets"
+    __table_args__ = (
+        UniqueConstraint(
+            "window_started_at",
+            "scope_type",
+            "scope_key",
+            "task",
+            name="uq_inference_usage_bucket_scope",
+        ),
+        CheckConstraint(
+            "scope_type IN ('global', 'user')",
+            name="ck_inference_usage_buckets_scope",
+        ),
+        CheckConstraint(
+            "(scope_type = 'global' AND user_id IS NULL) "
+            "OR (scope_type = 'user' AND user_id IS NOT NULL)",
+            name="ck_inference_usage_buckets_owner_scope",
+        ),
+        CheckConstraint(
+            "request_count >= 0 AND input_tokens >= 0 AND output_tokens >= 0 "
+            "AND missing_usage_count >= 0 AND suppression_count >= 0 "
+            "AND recovery_count >= 0",
+            name="ck_inference_usage_buckets_counts",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+    )
+    window_started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        index=True,
+        nullable=False,
+    )
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        index=True,
+        nullable=True,
+    )
+    scope_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    scope_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    task: Mapped[str] = mapped_column(String(24), nullable=False)
+    request_count: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
+    input_tokens: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
+    output_tokens: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
+    missing_usage_count: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
+    suppression_count: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
+    recovery_count: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
+
+
+class InferenceGenerationOperation(TimestampMixin, Base):
+    __tablename__ = "inference_generation_operations"
+    __table_args__ = (
+        CheckConstraint(
+            "purpose IN ('interactive', 'memory', 'proactive')",
+            name="ck_inference_generation_operations_purpose",
+        ),
+        CheckConstraint(
+            "status IN ('active', 'completed', 'abandoned')",
+            name="ck_inference_generation_operations_status",
+        ),
+    )
+
+    operation_key: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        index=True,
+        nullable=False,
+    )
+    window_started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        index=True,
+        nullable=False,
+    )
+    purpose: Mapped[str] = mapped_column(String(24), index=True, nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(16),
+        default="active",
+        index=True,
+        nullable=False,
+    )
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        index=True,
+        nullable=False,
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class InferenceReservation(TimestampMixin, Base):
+    __tablename__ = "inference_reservations"
+    __table_args__ = (
+        UniqueConstraint("attempt_key", name="uq_inference_reservations_attempt_key"),
+        CheckConstraint(
+            "status IN ('reserved', 'completed', 'failed', 'abandoned')",
+            name="ck_inference_reservations_status",
+        ),
+        CheckConstraint(
+            "reserved_input_tokens >= 0 AND reserved_output_tokens >= 0 "
+            "AND (actual_input_tokens IS NULL OR actual_input_tokens >= 0) "
+            "AND (actual_output_tokens IS NULL OR actual_output_tokens >= 0)",
+            name="ck_inference_reservations_tokens",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+    )
+    attempt_key: Mapped[str] = mapped_column(String(96), nullable=False)
+    operation_key: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        index=True,
+        nullable=False,
+    )
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        index=True,
+        nullable=True,
+    )
+    window_started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        index=True,
+        nullable=False,
+    )
+    task: Mapped[str] = mapped_column(String(24), index=True, nullable=False)
+    provider: Mapped[str] = mapped_column(String(32), nullable=False)
+    model: Mapped[str] = mapped_column(String(200), nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(16),
+        default="reserved",
+        index=True,
+        nullable=False,
+    )
+    reserved_input_tokens: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    reserved_output_tokens: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    actual_input_tokens: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    actual_output_tokens: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    usage_estimated: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        index=True,
+        nullable=False,
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class Character(TimestampMixin, Base):
