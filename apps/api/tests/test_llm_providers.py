@@ -23,6 +23,7 @@ from app.llm.mock import (
     mock_typing_cadence,
 )
 from app.llm.ollama import OllamaProvider
+from app.llm.runtime import ManagedLLMProvider
 
 PROMPT = """
 You are a fictional text-only companion inside Eidolon. Stay in character.
@@ -301,7 +302,9 @@ def test_provider_selection_can_choose_default_groq_path() -> None:
     )
 
     assert provider.name == "groq"
-    assert isinstance(provider, GroqProvider)
+    assert isinstance(provider, FallbackLLMProvider)
+    assert isinstance(provider.primary, ManagedLLMProvider)
+    assert isinstance(provider.primary.provider, GroqProvider)
 
 
 def test_provider_selection_can_configure_a_fallback_model() -> None:
@@ -329,7 +332,9 @@ def test_provider_selection_can_choose_ollama() -> None:
     )
 
     assert provider.name == "ollama"
-    assert isinstance(provider, OllamaProvider)
+    assert isinstance(provider, FallbackLLMProvider)
+    assert isinstance(provider.primary, ManagedLLMProvider)
+    assert isinstance(provider.primary.provider, OllamaProvider)
 
 
 def test_provider_capabilities_select_full_and_compact_prompt_profiles() -> None:
@@ -351,7 +356,8 @@ def test_provider_capabilities_select_full_and_compact_prompt_profiles() -> None
     assert provider_capabilities(ollama).prompt_variant == "compact"
     assert provider_capabilities(fallback).prompt_variant == "compact"
     assert provider_capabilities(fallback).context_window_tokens == 8192
-    assert provider_capabilities(fallback).structured_output is False
+    assert provider_capabilities(fallback).structured_output is True
+    assert provider_capabilities(fallback).structured_reliability == "strict"
 
 
 async def test_ollama_generate_unavailable_raises_controlled_error() -> None:

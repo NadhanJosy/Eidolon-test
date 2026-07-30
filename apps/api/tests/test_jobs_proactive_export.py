@@ -384,7 +384,7 @@ async def test_scheduler_uses_safe_fallback_when_proactive_generation_fails(
     monkeypatch.setattr(
         scheduler_service,
         "get_llm_provider",
-        lambda settings: provider,
+        lambda settings, **_: provider,
         raising=False,
     )
     async with AsyncSessionLocal() as session:

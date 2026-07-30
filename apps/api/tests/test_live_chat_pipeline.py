@@ -175,6 +175,13 @@ async def test_failed_stream_preserves_one_user_message_and_retry_completes_once
         "output_tokens": 2,
         "total_tokens": 35,
         "finish_reason": "stop",
+        "route": {
+            "task": "conversation",
+            "policy": "balanced",
+            "fallback_used": False,
+            "provider_retries": 0,
+            "attempts": [],
+        },
     }
 
     duplicate_retry = await _stream_request(

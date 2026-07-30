@@ -202,7 +202,7 @@ async def test_grounded_cognition_creates_a_receipted_memory_and_episode(
     monkeypatch.setattr(
         scheduler,
         "get_llm_provider",
-        lambda settings=None: GroundedCognitionProvider(),
+        lambda settings=None, **_: GroundedCognitionProvider(),
     )
 
     chat = await client.post(
@@ -272,7 +272,7 @@ async def test_explicit_grounded_correction_supersedes_a_claim(
     monkeypatch.setattr(
         scheduler,
         "get_llm_provider",
-        lambda settings=None: GroundedCognitionProvider(),
+        lambda settings=None, **_: GroundedCognitionProvider(),
     )
 
     first = await client.post(

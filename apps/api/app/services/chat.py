@@ -12,9 +12,11 @@ from app.companion.quality import checked_response
 from app.companion.soul import canonical_soul_json
 from app.config import get_settings
 from app.llm.base import (
+    GenerationTrace,
     LLMGeneration,
     LLMProvider,
     LLMProviderUnavailable,
+    generation_trace_metadata,
     provider_capabilities,
 )
 from app.models import (
@@ -339,6 +341,7 @@ async def prepare_retry_user_message(
         **metadata,
         "generation_state": "generating",
         "generation_failure_type": None,
+        "generation_failure_route": None,
         "generation_retry_count": _metadata_int(metadata.get("generation_retry_count")) + 1,
     }
     privacy_mode = resolve_turn_privacy_mode(
@@ -366,6 +369,7 @@ async def mark_user_message_generation_failed(
     failure_type: str,
     cancelled: bool = False,
     response_check_violations: tuple[str, ...] = (),
+    generation_trace: GenerationTrace | None = None,
 ) -> None:
     if user_message_id is None:
         return
@@ -391,10 +395,30 @@ async def mark_user_message_generation_failed(
     if completed_reply is not None:
         return
     metadata = dict(message.metadata_json or {})
+    route_metadata = (
+        generation_trace_metadata(generation_trace)
+        if generation_trace is not None and generation_trace.attempts
+        else None
+    )
+    raw_attempt_history = metadata.get("generation_attempts")
+    attempt_history = (
+        [item for item in raw_attempt_history if isinstance(item, dict)][-4:]
+        if isinstance(raw_attempt_history, list)
+        else []
+    )
+    attempt_history.append(
+        {
+            "outcome": "cancelled" if cancelled else "failed",
+            "failure_type": failure_type[:64],
+            "route": route_metadata,
+        }
+    )
     message.metadata_json = {
         **metadata,
         "generation_state": "cancelled" if cancelled else "retryable",
         "generation_failure_type": failure_type[:64],
+        "generation_failure_route": route_metadata,
+        "generation_attempts": attempt_history,
         **(
             {"_response_check_violations": list(response_check_violations[:8])}
             if response_check_violations
@@ -547,6 +571,7 @@ async def complete_assistant_message(
         **user_metadata,
         "generation_state": "complete",
         "generation_failure_type": None,
+        "generation_failure_route": None,
     }
     if turn_allows_state_learning(user_message):
         if update_relationship_state:
@@ -905,6 +930,7 @@ async def run_chat(
             user_message_id=user_message_id,
             failure_type=exc.failure_type,
             response_check_violations=getattr(exc, "response_check_violations", ()),
+            generation_trace=exc.trace,
         )
         await session.commit()
         raise
@@ -1097,6 +1123,7 @@ def _generation_metadata(
         "finish_reason": (
             generation.finish_reason[:80] if generation.finish_reason is not None else None
         ),
+        "route": generation_trace_metadata(generation.trace),
     }
 
 

@@ -468,13 +468,13 @@ def _render_with_budget(
             prompt = sections.render()
 
     for field_name, minimum_chars in (
-        ("character_relating", 440),
-        ("character_voice", 320),
-        ("relationship", 360),
-        ("perception", 220),
-        ("response_direction", 460),
-        ("character", 560),
-        ("platform", 900),
+        ("character_relating", 300),
+        ("character_voice", 180),
+        ("relationship", 220),
+        ("perception", 160),
+        ("response_direction", 300),
+        ("character", 400),
+        ("platform", 700),
     ):
         if len(prompt) <= max_chars:
             break
@@ -485,21 +485,36 @@ def _render_with_budget(
         prompt = sections.render()
 
     if len(prompt) > max_chars:
-        overflow = len(prompt) - max_chars
         current_prefix = "Current message:\n"
-        available = max(256, len(sections.current) - overflow)
+        overflow = len(prompt) - max_chars
+        available = max(360, len(sections.current) - overflow)
         sections.current = current_prefix + _compact(
             sections.current.removeprefix(current_prefix),
             available - len(current_prefix),
         )
         prompt = sections.render()
-    if len(prompt) > max_chars:
+    for field_name, minimum_chars in (
+        ("character", 280),
+        ("platform", 520),
+        ("response_direction", 220),
+        ("character_relating", 220),
+        ("relationship", 160),
+        ("character_voice", 120),
+        ("perception", 120),
+        ("current", 280),
+    ):
+        if len(prompt) <= max_chars:
+            break
+        value = getattr(sections, field_name)
         overflow = len(prompt) - max_chars
-        available = max(800, len(sections.character) - overflow)
-        sections.character = _compact_multiline(sections.character, available)
+        target = max(minimum_chars, len(value) - overflow)
+        setattr(sections, field_name, _compact_multiline(value, target))
         prompt = sections.render()
     if len(prompt) > max_chars:
-        prompt = prompt[:max_chars].rstrip()
+        raise ValueError(
+            "The configured context budget is too small to preserve safety, identity, "
+            "response direction, and the current message."
+        )
     return prompt, trimmed
 
 

@@ -21,6 +21,7 @@ from app.companion.quality import (
 from app.db.session import get_session
 from app.dependencies import get_current_user, require_conversation
 from app.llm.base import (
+    GenerationTrace,
     LLMGeneration,
     LLMProviderUnavailable,
     TokenUsage,
@@ -45,7 +46,7 @@ from app.services.chat import (
     reroll_assistant_message,
     run_chat,
 )
-from app.services.diagnostics import record_generation_error
+from app.services.diagnostics import diagnostic_code_for_failure, record_generation_error
 from app.services.generation import (
     StreamContextState,
     repair_checked_reply,
@@ -264,6 +265,7 @@ async def chat_stream(
             generation_model = provider.model
             finish_reason = None
             usage = TokenUsage()
+            generation_trace = GenerationTrace()
             stream = stream_with_context_retry(
                 provider,
                 prompt=prompt.prompt,
@@ -276,6 +278,8 @@ async def chat_stream(
                     finish_reason = event.finish_reason
                 if event.usage != TokenUsage():
                     usage = event.usage
+                if event.trace != GenerationTrace():
+                    generation_trace = event.trace
                 if not event.content:
                     continue
                 chunks.append(event.content)
@@ -308,6 +312,7 @@ async def chat_stream(
                         generation_model = repaired.generation.model
                         finish_reason = repaired.generation.finish_reason
                         usage = repaired.generation.usage
+                        generation_trace = repaired.generation.trace
                         chunks = [repaired.generation.content]
                         if first_token_ms is None:
                             first_token_ms = elapsed_ms(generation_started)
@@ -344,6 +349,7 @@ async def chat_stream(
                     generation_model = repaired.generation.model
                     finish_reason = repaired.generation.finish_reason
                     usage = repaired.generation.usage
+                    generation_trace = repaired.generation.trace
                     chunks = [repaired.generation.content]
                     if first_token_ms is None:
                         first_token_ms = elapsed_ms(generation_started)
@@ -361,20 +367,27 @@ async def chat_stream(
                 model=generation_model,
                 finish_reason=finish_reason,
                 usage=usage,
+                trace=generation_trace,
             )
             context_compacted = context_compacted or stream_context_state.compacted
             if response_evaluation is None:
-                content, response_evaluation = checked_response(
-                    generation.content,
-                    prompt.response_check_context,
-                    require_quality=True,
-                )
+                try:
+                    content, response_evaluation = checked_response(
+                        generation.content,
+                        prompt.response_check_context,
+                        require_quality=True,
+                    )
+                except LLMProviderUnavailable as exc:
+                    if not exc.trace.attempts:
+                        exc.trace = generation.trace
+                    raise
                 generation = LLMGeneration(
                     content=content,
                     provider=generation.provider,
                     model=generation.model,
                     finish_reason=generation.finish_reason,
                     usage=generation.usage,
+                    trace=generation.trace,
                 )
 
             assistant_message = await complete_assistant_message(
@@ -419,6 +432,7 @@ async def chat_stream(
                 user_message_id=user_message_id,
                 failure_type=exc.failure_type,
                 response_check_violations=getattr(exc, "response_check_violations", ()),
+                generation_trace=exc.trace,
             )
             await session.commit()
             await record_generation_error(
@@ -528,18 +542,7 @@ def elapsed_ms(started_at: float) -> int:
 
 
 def diagnostic_code(exc: LLMProviderUnavailable) -> str:
-    if exc.failure_type in {
-        "authentication",
-        "context_overflow",
-        "malformed_response",
-        "model_unavailable",
-        "quota_exhausted",
-        "rate_limited",
-        "refusal",
-        "timeout",
-    }:
-        return exc.failure_type
-    return "provider_unavailable"
+    return diagnostic_code_for_failure(exc)
 
 
 def provider_http_status(exc: LLMProviderUnavailable) -> int:

@@ -221,9 +221,10 @@ active application process.
 Authenticated diagnostic routes expose bounded operational state for the
 current owner, including provider readiness, scheduler status, selected context
 IDs and types, recent safe diagnostic events, memory decisions, relationship
-state, and jobs. The normal consumer client does not fetch or present these
-diagnostic payloads. Export includes proactive candidates and lifecycle events;
-erasure controls remain in Settings.
+state, model task/route, fallback and retry outcomes, latency/token summaries,
+quality signals, and jobs. The normal consumer client does not fetch or present
+these diagnostic payloads. Export includes proactive candidates and lifecycle
+events; erasure controls remain in Settings.
 
 They must not expose raw prompts, secrets, provider response bodies, stack
 traces, or another user's data.

@@ -54,13 +54,34 @@ async def test_health_llm_mock(client: AsyncClient) -> None:
     response = await client.get("/health/llm")
 
     assert response.status_code == 200
-    assert response.json() == {
+    payload = response.json()
+    assert payload["status"] == "ok"
+    assert payload["provider"] == "mock"
+    assert payload["model"] == "deterministic-companion-mock"
+    assert payload["configuration"] == "configured"
+    assert payload["readiness"] == "development"
+    assert payload["task"] == "conversation"
+    assert payload["policy"] == "balanced"
+    assert payload["circuit"] == "closed"
+    assert payload["health_score"] == "100"
+    assert payload["route_length"] == "1"
+
+    memory = await client.get("/health/llm", params={"task": "memory"})
+    assert memory.status_code == 200
+    assert memory.json()["task"] == "memory"
+
+    embedding = await client.get("/health/llm", params={"task": "embedding"})
+    assert embedding.status_code == 200
+    assert embedding.json() == {
         "status": "ok",
-        "provider": "mock",
-        "model": "deterministic-companion-mock",
-        "configuration": "configured",
-        "readiness": "development",
+        "provider": "local",
+        "model": "local-feature-v1",
+        "configuration": "built_in",
+        "readiness": "local",
     }
+
+    invalid = await client.get("/health/llm", params={"task": "transcription"})
+    assert invalid.status_code == 422
 
 
 async def test_lifespan_owns_enabled_scheduler(monkeypatch: MonkeyPatch) -> None:

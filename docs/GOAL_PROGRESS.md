@@ -189,3 +189,24 @@ Validation:
 - Backend: 293 non-live tests passed; the opt-in live-provider test was skipped.
 - Ruff lint and format checks passed.
 - Frontend ESLint, TypeScript, and static production build passed.
+
+## 2026-07-30 — Model infrastructure and orchestration
+
+Outcome:
+
+- Reorganized `.env.example` around active validated settings, removed duplicate,
+  unsupported, and non-text provider entries, and added task routing, fallback,
+  context, concurrency, retry, circuit, and local-embedding controls.
+- Added an app-owned capability registry and task-aware ordered routes with
+  normalized generation, streaming, structured-output, embedding, usage, and
+  failure contracts across mock, Groq, and optional Ollama adapters.
+- Added bounded transient backoff, multi-hop fallback, queue saturation,
+  cooldown circuits, real model health checks, compact overflow recovery, and
+  safe success/failure route telemetry without conversation prose.
+
+Validation:
+
+- Alembic upgrade through `0014_proactive_presence` passed.
+- Backend: 315 non-live tests passed; the opt-in live-provider test was skipped.
+- Ruff lint and format checks passed.
+- Frontend ESLint, TypeScript, and static production build passed.

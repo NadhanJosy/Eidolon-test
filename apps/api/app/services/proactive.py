@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.llm.base import LLMProvider, LLMProviderUnavailable
+from app.llm.base import LLMProvider, LLMProviderUnavailable, generation_trace_metadata
 from app.models import (
     Character,
     ContinuityThread,
@@ -289,6 +289,7 @@ class ProactiveGeneration:
     source: str
     reason: str | None
     provider: str
+    route: dict[str, object] | None = None
 
 
 @dataclass(frozen=True)
@@ -530,6 +531,7 @@ async def create_inactivity_proactive_message(
             "provider": generation.provider,
             "generation_source": generation.source,
             "generation_reason": generation.reason,
+            "generation_route": generation.route,
             "streaming_complete": True,
             "delivery_state": {
                 "typing_ms": 1200,
@@ -587,6 +589,7 @@ async def _generate_proactive_content(
         source="llm",
         reason=None,
         provider=generated.provider,
+        route=generation_trace_metadata(generated.trace),
     )
 
 

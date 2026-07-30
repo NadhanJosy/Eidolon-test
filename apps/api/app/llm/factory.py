@@ -1,60 +1,119 @@
 from __future__ import annotations
 
+from functools import lru_cache
+
 from app.config import Settings, get_settings
-from app.llm.base import LLMProvider
+from app.llm.base import EmbeddingProvider, LLMProvider, ModelTask
 from app.llm.fallback import FallbackLLMProvider
 from app.llm.groq import GroqProvider
 from app.llm.mock import MockLLMProvider
 from app.llm.ollama import OllamaProvider
+from app.llm.registry import CapabilityRegistry, ModelProfile
+from app.llm.runtime import ManagedLLMProvider
+from app.services.embedding import LocalFeatureEmbeddingProvider
 
 
-def get_llm_provider(settings: Settings | None = None) -> LLMProvider:
+def get_llm_provider(
+    settings: Settings | None = None,
+    *,
+    task: ModelTask = "conversation",
+) -> LLMProvider:
+    if settings is None:
+        return _cached_provider(task)
+    return _build_provider(settings, task=task)
+
+
+def clear_llm_provider_cache() -> None:
+    _cached_provider.cache_clear()
+
+
+def get_embedding_provider(settings: Settings | None = None) -> EmbeddingProvider:
     settings = settings or get_settings()
-    primary = _create_provider(settings.llm_provider, settings=settings)
-    fallback_name = settings.llm_fallback_provider
-    fallback_model = _normalized_optional(settings.llm_fallback_model)
-    if fallback_name is None and fallback_model is not None:
-        fallback_name = settings.llm_provider
-    if fallback_name is None:
-        return primary
-    fallback = _create_provider(
-        fallback_name,
-        settings=settings,
-        model_override=fallback_model,
+    profile = CapabilityRegistry(settings).embedding_profile()
+    if profile.provider == "local" and profile.model == "local-feature-v1":
+        return LocalFeatureEmbeddingProvider()
+    raise ValueError("No enabled embedding adapter matches EMBEDDING_PROVIDER.")
+
+
+@lru_cache(maxsize=8)
+def _cached_provider(task: ModelTask) -> LLMProvider:
+    return _build_provider(get_settings(), task=task)
+
+
+def _build_provider(settings: Settings, *, task: ModelTask) -> LLMProvider:
+    registry = CapabilityRegistry(settings)
+    route_profiles = registry.route(task)
+    route = tuple(
+        _managed_provider(profile, settings=settings, task=task) for profile in route_profiles
     )
-    if fallback.name == primary.name and fallback.model == primary.model:
-        return primary
-    return FallbackLLMProvider(primary, fallback)
+    repair_profiles = registry.route("repair")
+    if settings.llm_repair_target is None and len(route_profiles) > 1:
+        primary_alias = route_profiles[0].alias
+        repair_profiles = tuple(
+            profile for profile in repair_profiles if profile.alias != primary_alias
+        ) + tuple(profile for profile in repair_profiles if profile.alias == primary_alias)
+    repair_route = tuple(
+        _managed_provider(profile, settings=settings, task="repair") for profile in repair_profiles
+    )
+    return FallbackLLMProvider(
+        route[0],
+        route[1] if len(route) > 1 else None,
+        additional=route[2:],
+        task=task,
+        policy=settings.llm_routing_policy,
+        repair_route=repair_route,
+    )
+
+
+def _managed_provider(
+    profile: ModelProfile,
+    *,
+    settings: Settings,
+    task: ModelTask,
+) -> ManagedLLMProvider:
+    provider = _create_provider(profile, settings=settings)
+    return ManagedLLMProvider(
+        provider,
+        alias=profile.alias,
+        capabilities=profile.capabilities,
+        task=task,
+        policy=settings.llm_routing_policy,
+        max_concurrency=settings.llm_max_concurrency,
+        queue_timeout_seconds=settings.llm_queue_timeout_seconds,
+        circuit_failure_threshold=settings.llm_circuit_failure_threshold,
+        circuit_cooldown_seconds=settings.llm_circuit_cooldown_seconds,
+        max_retries=settings.llm_max_retries,
+        retry_base_seconds=settings.llm_retry_base_seconds,
+    )
 
 
 def _create_provider(
-    name: str,
+    profile: ModelProfile,
     *,
     settings: Settings,
-    model_override: str | None = None,
 ) -> LLMProvider:
-    if name == "groq":
+    if profile.provider == "groq":
         return GroqProvider(
             api_key=settings.groq_signing_key,
             base_url=settings.groq_base_url,
-            model=model_override or settings.groq_model,
+            model=profile.model,
             temperature=settings.llm_temperature,
-            max_output_tokens=settings.llm_max_output_tokens,
+            max_output_tokens=min(
+                settings.llm_max_output_tokens,
+                profile.capabilities.max_output_tokens,
+            ),
             timeout_seconds=settings.llm_timeout_seconds,
-            max_retries=settings.llm_max_retries,
+            max_retries=0,
             retry_base_seconds=settings.llm_retry_base_seconds,
         )
-    if name == "ollama":
+    if profile.provider == "ollama":
         return OllamaProvider(
             base_url=settings.ollama_base_url,
-            model=model_override or settings.ollama_model,
+            model=profile.model,
             timeout_seconds=settings.llm_timeout_seconds,
+            max_output_tokens=min(
+                settings.llm_max_output_tokens,
+                profile.capabilities.max_output_tokens,
+            ),
         )
     return MockLLMProvider()
-
-
-def _normalized_optional(value: str | None) -> str | None:
-    if value is None:
-        return None
-    normalized = value.strip()
-    return normalized or None

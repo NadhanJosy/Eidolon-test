@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.llm.base import LLMProvider, LLMProviderUnavailable, TokenUsage
+from app.llm.base import GenerationTrace, LLMProvider, LLMProviderUnavailable, TokenUsage
 from app.models import EpisodicJournal, MemoryItem, Message, utc_now
 from app.services.journal import create_journal
 from app.services.memory import (
@@ -257,6 +257,7 @@ class CognitionAnalysis:
     source: str
     failure_code: str | None = None
     usage: TokenUsage = TokenUsage()
+    trace: GenerationTrace = GenerationTrace(task="memory")
 
 
 @dataclass(frozen=True)
@@ -340,6 +341,7 @@ async def analyze_completed_turn(
         report=grounded,
         source="structured",
         usage=generation.usage,
+        trace=generation.trace,
     )
 
 

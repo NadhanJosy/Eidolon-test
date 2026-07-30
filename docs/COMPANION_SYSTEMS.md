@@ -20,8 +20,9 @@ same high-level path:
 5. choose a private response strategy, desired effect, evidence focus,
    truth/uncertainty posture, question policy, target length, rhythm, opening,
    ending, callback posture, and optional initiative,
-6. select the provider capability profile, compile the corresponding modular
-   prompt, and call the configured provider,
+6. resolve the conversation task through the capability registry, compile the
+   modular prompt for the route's safest shared profile, and call the bounded
+   ordered route,
 7. screen streamed and completed output for safety, truthfulness, private
    context, repetition, clichés, tone, personality, and length; make at most one
    evidence-preserving repair generation when the defect is recoverable,
@@ -58,14 +59,39 @@ Modules are ordered from durable instructions toward the immediate request:
 13. current user message.
 
 The current message stays last. Context-budget trimming removes older or
-lower-priority context before safety, identity, or the current turn. Prompt
-assembly must not include secrets, raw JSON dumps, embeddings, relationship
-meters, diagnostics, or private messages in a later normal turn.
+lower-priority context before safety, identity, response direction, or the
+current turn. Required modules are compressed structurally rather than slicing
+the rendered prompt blindly. Prompt assembly must not include secrets, raw JSON
+dumps, embeddings, relationship meters, diagnostics, or private messages in a
+later normal turn.
 
 The provider capability profile bounds the input budget and chooses a `full` or
 `compact` prompt. Groq and the deterministic mock use the full profile; the
 optional Ollama path and a mixed-capability fallback chain use the compact
 profile. A context overflow before output receives one compact-context retry.
+
+## Model routing and resilience
+
+Configuration names task targets as `provider:model` values instead of placing
+model IDs in product services. Conversation and memory cognition use their
+respective routes; repair may use a dedicated target or start with the next
+available model after weak primary prose. Planning, safety classification, and
+lightweight summarization remain deterministic where a provider call would add
+latency or move backend-owned judgment into a model. Embeddings use the
+normalized built-in local adapter.
+
+Routes are bounded and deduplicated. They normalize adapter usage and errors,
+retry only transient pre-output failures, honor bounded rate-limit delay,
+fallback across classified failures, and never replace partial streamed prose.
+Per-route concurrency, queue time, circuit threshold, and cooldown are validated
+at startup. No intimate output is cached.
+
+Safe generation metadata records task, routing policy, selected
+provider/model, attempt outcomes, fallback use, provider retries, latency,
+first-token latency, token usage, finish reason, and response-quality signals.
+Failed retryable user turns retain the same bounded route history. Raw prompts,
+message prose, provider bodies, exception text, credentials, endpoints, and
+stack traces are excluded.
 
 Recognized system events are converted from trusted metadata into fixed
 conversation-event summaries. Stored system prose is never accepted as a prompt
@@ -104,7 +130,8 @@ coherence. Private rows are excluded when a later turn is normal.
 
 ### Witnessed continuity
 
-Production post-chat cognition is selective by default. Short, unsafe,
+Production post-chat cognition is selective by default and resolves the
+`memory` model task separately from conversation. Short, unsafe,
 credential-like, private, preference-disabled, or otherwise low-signal turns do
 not spend a provider call. Eligible turns send bounded recent context, the
 completed exchange, and selected memory IDs through `generate_structured`.

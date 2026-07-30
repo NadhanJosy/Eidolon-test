@@ -81,11 +81,7 @@ async def generate_checked_reply(
     initial, context_compacted = await _generate_with_context_retry(provider, prompt)
     initial_evaluation = evaluate_response(initial.content.strip(), context)
     if not quality_requires_repair(initial_evaluation):
-        content, evaluation = checked_response(
-            initial.content,
-            context,
-            require_quality=True,
-        )
+        content, evaluation = _checked_content(initial, context)
         return CheckedGeneration(
             generation=_with_content(initial, content),
             evaluation=evaluation,
@@ -94,11 +90,7 @@ async def generate_checked_reply(
 
     capabilities = provider_capabilities(provider)
     if not capabilities.quality_repair:
-        content, evaluation = checked_response(
-            initial.content,
-            context,
-            require_quality=True,
-        )
+        content, evaluation = _checked_content(initial, context)
         return CheckedGeneration(
             generation=_with_content(initial, content),
             evaluation=evaluation,
@@ -134,7 +126,7 @@ async def repair_checked_reply(
         provider,
         prompt_with_quality_retry(prompt, violations),
     )
-    content, evaluation = checked_response(repaired.content, context, require_quality=True)
+    content, evaluation = _checked_content(repaired, context)
     return CheckedGeneration(
         generation=_with_content(repaired, content),
         evaluation=evaluation,
@@ -171,7 +163,20 @@ def _with_content(generation: LLMGeneration, content: str) -> LLMGeneration:
         model=generation.model,
         finish_reason=generation.finish_reason,
         usage=generation.usage,
+        trace=generation.trace,
     )
+
+
+def _checked_content(
+    generation: LLMGeneration,
+    context: ResponseCheckContext,
+) -> tuple[str, ResponseEvaluation]:
+    try:
+        return checked_response(generation.content, context, require_quality=True)
+    except LLMProviderUnavailable as exc:
+        if not exc.trace.attempts:
+            exc.trace = generation.trace
+        raise
 
 
 async def _generate_with_context_retry(

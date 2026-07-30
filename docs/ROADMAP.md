@@ -9,8 +9,9 @@ entities, retention-aware consolidation/decay, subtle bounded recall, and turn r
 first-class living plans/promises/follow-ups, relationship continuity,
 PostgreSQL-backed jobs, evidence-scored proactive candidates, restart-safe
 delivery lifecycles, a controlled in-app notes inbox, separately scoped adult
-continuity, privacy gates, debug visibility, export/erasure, migrations, CI,
-and managed production builds.
+continuity, privacy gates, task-aware provider routing with bounded fallback,
+retry, concurrency, circuit, capability, and usage telemetry, debug visibility,
+export/erasure, migrations, CI, and managed production builds.
 
 The roadmap now prioritizes reliability and operational confidence over adding
 more surface area.
