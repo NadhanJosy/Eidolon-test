@@ -249,7 +249,7 @@ Outcome:
 - Added production-rendered Playwright journeys and visual baselines for auth,
   onboarding, empty and populated chat, SSE stop/retry, Chronicle, privacy,
   destructive confirmation, offline drafting, focus, scroll restoration, and
-  320/390/768/1440 responsive layouts.
+  320×700, 390×844, 768×1024, and 1440×900 responsive layouts.
 
 Validation:
 

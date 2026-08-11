@@ -109,7 +109,7 @@ export function ConfirmationDialog({
         aria-describedby="confirmation-detail"
         aria-labelledby="confirmation-title"
         aria-modal="true"
-        className="safe-area-composer relative w-full max-w-md rounded-t-[2rem] border border-[color:var(--color-border)] bg-[var(--color-surface)] p-6 shadow-veil reveal-up sm:rounded-[var(--radius-lg)] sm:p-8"
+        className="safe-area-composer relative w-full max-w-md rounded-t-[var(--radius-sheet)] border border-[color:var(--color-border)] bg-[var(--color-surface)] p-6 shadow-veil reveal-up sm:rounded-[var(--radius-lg)] sm:p-8"
         ref={dialogRef}
         role="alertdialog"
       >

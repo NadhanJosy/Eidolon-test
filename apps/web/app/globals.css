@@ -57,6 +57,7 @@
   --radius-sm: 0.35rem;
   --radius-md: 0.65rem;
   --radius-lg: 1rem;
+  --radius-sheet: 2rem;
   --radius-pill: 9999px;
   --shadow-raised: 0 18px 48px rgb(0 0 0 / 0.3);
   --shadow-overlay: 0 28px 90px rgb(0 0 0 / 0.62);

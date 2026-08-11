@@ -496,7 +496,7 @@ async function expectNoHorizontalOverflow(page: Page) {
 test("editorial entry and three-step onboarding lead into an empty conversation", async ({
   page
 }) => {
-  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.setViewportSize({ width: 1440, height: 900 });
   await mockApi(page, { onboarding: true });
   await page.goto("/");
   await expect(page.getByRole("heading", { name: /private room/i })).toBeVisible();
@@ -510,6 +510,10 @@ test("editorial entry and three-step onboarding lead into an empty conversation"
 
   await expect(page.getByRole("dialog")).toBeVisible();
   await expect(page.getByRole("heading", { name: /hoping to meet/i })).toBeVisible();
+  await expect(page.getByLabel("Their name")).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(page.getByRole("button", { name: "Plum" })).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(page.getByLabel("Their name")).toBeFocused();
   await page.getByLabel("Their name").fill("Lyra");
   await page.getByLabel("Their atmosphere").fill("Rain against glass and unhurried candour.");
@@ -585,6 +589,12 @@ test("conversation, streaming recovery, Chronicle, privacy, and confirmation sta
   await expect(page.getByRole("heading", { name: "Memories" })).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
   await expect(page).toHaveScreenshot("chronicle-archive-mobile.png");
+  await page.getByRole("button", { name: "Moments" }).click();
+  await expect(page.getByRole("heading", { name: "Moments" })).toBeVisible();
+  await page.getByRole("button", { name: "Relationship" }).click();
+  await expect(page.getByRole("heading", { name: "Relationship" })).toBeVisible();
+  await page.getByRole("button", { name: "Threads" }).click();
+  await expect(page.getByRole("heading", { name: "Threads" })).toBeVisible();
 
   await page.getByRole("button", { name: "Conversation", exact: true }).click();
   await expect
@@ -613,6 +623,10 @@ test("conversation, streaming recovery, Chronicle, privacy, and confirmation sta
   await expect(page.getByRole("alertdialog")).toBeVisible();
   await expect(page).toHaveScreenshot("destructive-confirmation-mobile.png");
   await expect(page.getByRole("button", { name: "Keep it" })).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(page.getByRole("button", { name: "Remove reply" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Keep it" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("alertdialog")).toBeHidden();
 
@@ -626,9 +640,9 @@ test("conversation, streaming recovery, Chronicle, privacy, and confirmation sta
 
 for (const viewport of [
   { width: 320, height: 700 },
-  { width: 768, height: 900 }
+  { width: 768, height: 1024 }
 ]) {
-  test(`Nocturne shell has no horizontal overflow at ${viewport.width}px`, async ({
+  test(`Nocturne shell has no horizontal overflow at ${viewport.width}×${viewport.height}`, async ({
     page
   }) => {
     await page.setViewportSize(viewport);
